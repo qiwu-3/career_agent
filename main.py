@@ -1,4 +1,3 @@
-#导入创建后端应用所需的类
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
