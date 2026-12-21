@@ -1,0 +1,4 @@
+# Local runtime helpers and bytecode are not project source.
+node_modules/
+__pycache__/
+*.pyc

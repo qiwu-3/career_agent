@@ -5,3 +5,7 @@ langgraph
 pandas
 openpyxl
 langgraph-checkpoint-sqlite
+pydantic>=2,<3
+jieba
+rank-bm25
+mcp>=1,<2

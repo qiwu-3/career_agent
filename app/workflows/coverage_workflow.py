@@ -4,6 +4,10 @@ from langgraph.graph import END, START, StateGraph
 
 from app.application.skill_gap import SkillGapAnalysisService
 
+from pydantic import ValidationError
+
+from app.schemas.coverage_report import CoverageReport
+
 
 class CoverageState(TypedDict, total=False):
     """一次覆盖分析在节点之间传递的数据。"""
@@ -13,6 +17,8 @@ class CoverageState(TypedDict, total=False):
     category: str
     status: str
     result: dict
+    city: str
+    eligibility_status: str
 
 
 class CoverageWorkflow:
@@ -45,10 +51,13 @@ class CoverageWorkflow:
 
     def validate_request(self, state: CoverageState) -> dict:
         """检查学校和岗位条件。"""
-
+        eligibility_status = state.get(
+            "eligibility_status", ""
+        ).strip()
         school = state.get("school", "").strip()
         title_keyword = state.get("title_keyword", "").strip()
         category = state.get("category", "").strip()
+        city = state.get("city", "").strip()
 
         if school != self.service.school:
             return {
@@ -75,6 +84,8 @@ class CoverageWorkflow:
             "title_keyword": title_keyword,
             "category": category,
             "status": "ready",
+            "city": city,
+            "eligibility_status": eligibility_status,
         }
 
     def route_after_validation(self, state: CoverageState) -> str:
@@ -91,6 +102,10 @@ class CoverageWorkflow:
         result = self.service.analyze(
             title_keyword=state["title_keyword"],
             category=state["category"],
+            city=state.get("city", ""),
+            eligibility_status=state.get(
+                "eligibility_status", ""
+            ),
         )
 
         return {
@@ -99,63 +114,53 @@ class CoverageWorkflow:
         }
 
     def check_result(self, state: CoverageState) -> dict:
-        """检查成功结果中的基本数量关系。"""
+        """按照统一报告结构校验成功结果。"""
 
         result = state["result"]
 
-        # 无匹配、条件错误等结果原样返回。
+        # 无匹配、无效条件等结果不是成功报告，原样保留。
         if result.get("status") != "success":
             return {}
 
-        with_evidence = result["with_course_evidence"]
-        without_evidence = result["without_course_evidence"]
+        try:
+            report = CoverageReport.model_validate(result)
 
-        issues = []
+        except ValidationError as exc:
+            issues = [
+                {
+                    "field": ".".join(
+                        str(part) for part in error["loc"]
+                    ),
+                    "type": error["type"],
+                    "message": error["msg"],
+                }
+                for error in exc.errors(
+                    include_input=False,
+                    include_context=False,
+                    include_url=False,
+                )
+            ]
 
-        if result["sample_count"] <= 0:
-            issues.append("成功结果的岗位样本数必须大于0。")
-
-        total = with_evidence["total"] + without_evidence["total"]
-
-        if total != result["unique_skill_count"]:
-            issues.append("两组技能数量之和与技能总数不一致。")
-
-        for group in (with_evidence, without_evidence):
-            if group["total"] < len(group["items"]):
-                issues.append("展示技能数量超过该组总数。")
-
-            expected_truncated = (
-                len(group["items"]) < group["total"]
-            )
-
-            if group["truncated"] != expected_truncated:
-                issues.append("技能列表截断标记与数量不一致。")
-
-            for item in group["items"]:
-                if not (
-                    1 <= item["job_count"] <= result["sample_count"]
-                ):
-                    issues.append(
-                        f"技能 {item['skill']} 的岗位计数异常。"
-                    )
-
-        if issues:
             return {
                 "status": "invalid_result",
                 "result": {
                     "status": "invalid_result",
-                    "message": "分析结果未通过一致性检查。",
+                    "message": "分析结果未通过结构和一致性校验。",
                     "issues": issues,
                 },
             }
 
+        validated_result = report.model_dump()
+
         return {
+            "status": "success",
             "result": {
-                **result,
+                **validated_result,
                 "workflow": {
                     "name": "curriculum_coverage",
-                    "version": "1.0",
+                    "version": "1.1",
                     "consistency_check": "passed",
+                    "report_schema_version": "1.0",
                 },
             },
         }
@@ -165,6 +170,8 @@ class CoverageWorkflow:
         school: str,
         title_keyword: str = "",
         category: str = "",
+        city: str = "",
+        eligibility_status: str = "",
     ) -> dict:
         """执行完整流程并返回最终业务结果。"""
 
@@ -172,6 +179,8 @@ class CoverageWorkflow:
             "school": school,
             "title_keyword": title_keyword,
             "category": category,
+            "city": city,
+            "eligibility_status": eligibility_status,
         })
 
         return state["result"]

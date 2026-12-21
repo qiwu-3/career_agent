@@ -5,6 +5,7 @@ from app.domain.jobs import (
     filter_jobs,
 )
 from app.domain.skills import parse_skill_list
+from app.domain.job_quality import summarize_job_quality
 
 
 class SkillGapAnalysisService:
@@ -26,7 +27,11 @@ class SkillGapAnalysisService:
         include_all: bool = False,
         *,
         category: str = "",
+        city: str = "",
+        eligibility_status: str = "",
     ) -> dict:
+        eligibility_status = eligibility_status.strip()
+        city = city.strip()
         title_keyword = title_keyword.strip()
         category = category.strip()
 
@@ -37,6 +42,8 @@ class SkillGapAnalysisService:
                 jobs=jobs,
                 title_keyword=title_keyword,
                 category=category,
+                city=city,
+                eligibility_status=eligibility_status,
             )
         except JobFilterError as exc:
             return {
@@ -45,6 +52,8 @@ class SkillGapAnalysisService:
                 "filters": {
                     "title_keyword": title_keyword,
                     "category": category,
+                    "city": city,
+                    "eligibility_status": eligibility_status,
                 },
                 "available_categories": exc.available_categories,
             }
@@ -56,6 +65,8 @@ class SkillGapAnalysisService:
                 "filters": {
                     "title_keyword": title_keyword,
                     "category": category,
+                    "city": city,
+                    "eligibility_status": eligibility_status,
                 },
             }
 
@@ -104,6 +115,7 @@ class SkillGapAnalysisService:
                         "source": job.source,
                         "sheet": job.sheet,
                         "row": job.row,
+                        "source_sha256": job.source_sha256,
                     })
 
         if not requirements:
@@ -120,7 +132,40 @@ class SkillGapAnalysisService:
 
         for skill_key, requirement in requirements.items():
             supporting_courses = course_index.get(skill_key, [])
+            required_count = sum(
+                course.is_required is True
+                for course in supporting_courses
+            )
 
+            elective_count = sum(
+                course.is_required is False
+                for course in supporting_courses
+            )
+
+            unknown_count = sum(
+                course.is_required is None
+                for course in supporting_courses
+            )
+
+            if required_count:
+                coverage_basis = "required_course"
+            elif unknown_count:
+                coverage_basis = "nature_unconfirmed"
+            elif elective_count:
+                coverage_basis = "elective_only"
+            else:
+                coverage_basis = "no_evidence_found"
+
+            # 展示证据时优先保留必修课程。
+            supporting_courses = sorted(
+                supporting_courses,
+                key=lambda course: (
+                    0 if course.is_required is True
+                    else 1 if course.is_required is False
+                    else 2,
+                    course.row,
+                ),
+            )
             results.append({
                 **requirement,
                 "mention_rate": round(
@@ -133,12 +178,26 @@ class SkillGapAnalysisService:
                     else "no_evidence_found"
                 ),
                 "supporting_course_count": len(supporting_courses),
+                "required_course_count": required_count,
+                "elective_course_count": elective_count,
+                "unknown_nature_count": unknown_count,
+                "coverage_basis": coverage_basis,
                 "course_evidence": [
                     {
                         "name": course.name,
+                        "is_required": course.is_required,
+                        "major": course.major,
+                        "plan_version": course.plan_version,
+                        "mapping_status": course.mapping_status,
                         "source": course.source,
                         "sheet": course.sheet,
                         "row": course.row,
+                        "source_sha256": course.source_sha256,
+                        "pdf_source": course.pdf_source,
+                        "pdf_page": course.pdf_page,
+                        "pdf_source_sha256": (
+                            course.pdf_source_sha256
+                        ),
                     }
                     for course in supporting_courses[:3]
                 ],
@@ -168,17 +227,48 @@ class SkillGapAnalysisService:
         displayed_without = without_evidence[:display_limit]
 
         return {
+            "unmapped_course_count": sum(
+                not parse_skill_list(course.skills)
+                for course in courses
+            ),
             "status": "success",
             "school": self.school,
+            "data_snapshots": {
+                "jobs": [
+                    {
+                        "source": source,
+                        "sha256": digest,
+                    }
+                    for source, digest in sorted({
+                        (job.source, job.source_sha256)
+                        for job in matched_jobs
+                    })
+                ],
+                "courses": [
+                    {
+                        "source": source,
+                        "sha256": digest,
+                    }
+                    for source, digest in sorted({
+                        (course.source, course.source_sha256)
+                        for course in courses
+                    })
+                ],
+            },
             "filters": {
                 "title_keyword": title_keyword,
                 "category": category,
                 "match_method": (
-                    "标题按关键词包含匹配，类别按完整名称匹配；"
-                    "同时提供时取交集"
+                    "标题包含匹配、类别完整名称匹配、"
+                    "城市规范化后精确匹配；"
+                    "提供适用性条件时按学历经验字段初筛结果匹配；"
+                    "所有已提供条件取交集"
                 ),
+                "city": city,
+                "eligibility_status": eligibility_status,
             },
             "sample_count": len(matched_jobs),
+            "data_quality": summarize_job_quality(matched_jobs),
             "unique_skill_count": len(results),
             "with_course_evidence": {
                 "total": len(with_evidence),
@@ -199,5 +289,8 @@ class SkillGapAnalysisService:
                 "课程覆盖不代表学生已经修读或掌握。",
                 "本分析评价培养方案覆盖依据，不评价学生个人能力。",
                 "每项技能最多展示2条岗位及3条课程来源。",
+                "城市仅按工作城市字段匹配；指定城市时不纳入城市缺失的记录。",
+                "适用性筛选仅检查结构化学历与经验字段，"
+                "未核验招聘原文中的补充或冲突条件。",
             ],
         }

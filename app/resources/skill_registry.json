@@ -1,0 +1,143 @@
+{
+  "version": "1.0",
+  "skills": [
+    {
+      "skill_id": "python",
+      "name": "Python",
+      "aliases": ["python"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "java",
+      "name": "Java",
+      "aliases": ["java"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "javascript",
+      "name": "JavaScript",
+      "aliases": ["javascript"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "c",
+      "name": "C",
+      "aliases": ["C语言", "ANSI C"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "c++",
+      "name": "C++",
+      "aliases": ["cpp", "C++语言"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "c#",
+      "name": "C#",
+      "aliases": ["CSharp", "C Sharp"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "go",
+      "name": "Go",
+      "aliases": ["Golang", "Go语言"],
+      "category": "编程语言"
+    },
+    {
+      "skill_id": "pytorch",
+      "name": "PyTorch",
+      "aliases": ["pytorch"],
+      "category": "深度学习框架"
+    },
+    {
+      "skill_id": "tensorflow",
+      "name": "TensorFlow",
+      "aliases": ["tensorflow"],
+      "category": "深度学习框架"
+    },
+    {
+      "skill_id": "scikit-learn",
+      "name": "Scikit-learn",
+      "aliases": ["sklearn", "scikit-learn"],
+      "category": "机器学习工具"
+    },
+    {
+      "skill_id": "kubernetes",
+      "name": "Kubernetes",
+      "aliases": ["K8s", "kubernetes"],
+      "category": "容器编排"
+    },
+    {
+      "skill_id": "docker",
+      "name": "Docker",
+      "aliases": ["docker"],
+      "category": "容器工具"
+    },
+    {
+      "skill_id": "linux",
+      "name": "Linux",
+      "aliases": ["linux"],
+      "category": "操作系统"
+    },
+    {
+      "skill_id": "sql",
+      "name": "SQL",
+      "aliases": ["sql"],
+      "category": "查询语言"
+    },
+    {
+      "skill_id": "mysql",
+      "name": "MySQL",
+      "aliases": ["mysql"],
+      "category": "数据库"
+    },
+    {
+      "skill_id": "postgresql",
+      "name": "PostgreSQL",
+      "aliases": ["Postgres"],
+      "category": "数据库"
+    },
+    {
+      "skill_id": "ros",
+      "name": "ROS",
+      "aliases": ["ROS1", "ROS 1"],
+      "category": "机器人软件"
+    },
+    {
+      "skill_id": "ros2",
+      "name": "ROS2",
+      "aliases": ["ROS 2"],
+      "category": "机器人软件"
+    },
+    {
+      "skill_id": "machine_learning",
+      "name": "机器学习",
+      "aliases": ["Machine Learning"],
+      "category": "算法与方法"
+    },
+    {
+      "skill_id": "deep_learning",
+      "name": "深度学习",
+      "aliases": ["Deep Learning"],
+      "category": "算法与方法"
+    },
+    {
+      "skill_id": "computer_vision",
+      "name": "计算机视觉",
+      "aliases": ["Computer Vision"],
+      "category": "技术领域"
+    },
+    {
+      "skill_id": "natural_language_processing",
+      "name": "自然语言处理",
+      "aliases": ["Natural Language Processing", "NLP"],
+      "category": "技术领域"
+    },
+    {
+      "skill_id": "rag",
+      "name": "RAG",
+      "aliases": ["检索增强生成", "Retrieval-Augmented Generation"],
+      "category": "应用方法"
+    }
+  ]
+}

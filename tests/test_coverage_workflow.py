@@ -168,43 +168,6 @@ class CoverageWorkflowTests(unittest.TestCase):
             "应用开发",
             result["available_categories"],
         )
-
-    def test_unsupported_school_stops_before_reading(self):
-        result = self.workflow.run(
-            school="其他大学",
-            title_keyword="大模型",
-        )
-
-        self.assertEqual(
-            result["status"],
-            "unsupported_school",
-        )
-        self.assertEqual(self.job_repository.read_count, 0)
-        self.assertEqual(self.course_repository.read_count, 0)
-
-    def test_missing_filters_stops_before_reading(self):
-        result = self.workflow.run(
-            school="测试大学",
-        )
-
-        self.assertEqual(result["status"], "invalid_input")
-        self.assertEqual(self.job_repository.read_count, 0)
-        self.assertEqual(self.course_repository.read_count, 0)
-
-    def test_invalid_category(self):
-        result = self.workflow.run(
-            school="测试大学",
-            category="不存在的类别",
-        )
-
-        self.assertEqual(
-            result["status"],
-            "invalid_category",
-        )
-        self.assertIn(
-            "应用开发",
-            result["available_categories"],
-        )
     
     def test_inconsistent_result_is_rejected(self):
         result = self.service.analyze(

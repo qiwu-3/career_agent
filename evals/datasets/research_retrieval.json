@@ -1,0 +1,226 @@
+[
+  {
+    "id": "R01",
+    "question": "研究如何确定选修课程的学分权重？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落77"],
+    "reference_note": "选修课程性质系数采用培养方案规定的应修选修学分与开设选修课总学分之比。当前解析文本可能遗漏公式符号，不应虚构原文公式。"
+  },
+  {
+    "id": "R02",
+    "question": "研究把累计学分转换为技能满足度时，采用什么函数，学分上限设为多少？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落74", "正文段落81"],
+    "reference_note": "采用对数函数映射，学分上限参数C统一设为6学分。两个位置分别支持函数类型和参数取值，完整回答需要覆盖两项信息。"
+  },
+  {
+    "id": "R03",
+    "question": "岗位某个维度没有提取到需求技能时，论文如何处理该维度匹配度？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落86", "正文段落105"],
+    "reference_note": "论文将空技能需求集合对应的维度匹配度设为1；缺失处理部分也将维度信息缺失视为没有要求。这是论文的处理规则，不等于当前Agent应把信息缺失解释成完全满足。"
+  },
+  {
+    "id": "R04",
+    "question": "这项研究有哪些主要局限？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落293"],
+    "reference_note": "培养方案只反映正式课程，不能充分体现教学质量及课外自学；线上招聘数据未覆盖全部线下需求；关键词映射的语义精度有限。"
+  },
+  {
+    "id": "R05",
+    "question": "研究最终采用了哪些供需匹配评价维度？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落49", "正文段落66"],
+    "reference_note": "八个维度为学历层次、专业领域、编程语言、AI框架与工具、前沿技术跟进、算法设计能力、工程化与部署、综合项目开发。"
+  },
+  {
+    "id": "R06",
+    "question": "研究如何从最初的十二项指标中筛选后续使用的指标？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落63", "正文段落66"],
+    "reference_note": "六类岗位分别抽取100条，共600条样本，统计指标提及频次，筛选出现频率超过20%的指标。完整回答需要样本设计和筛选阈值。"
+  },
+  {
+    "id": "R07",
+    "question": "计算高校与岗位的匹配度时，研究遵循哪三项原则？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落69"],
+    "reference_note": "需求导向、各维度独立核算、学分加权；按岗位明确要求的技能评价，并以课程学分反映教学投入。"
+  },
+  {
+    "id": "R08",
+    "question": "研究对本科及以下和硕士及以上岗位的学历匹配度分别如何赋值？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落71"],
+    "reference_note": "研究面向本科培养，岗位要求本科及以下记为1，硕士及以上记为0。这是评价模型中的规则，不是录用结果预测。"
+  },
+  {
+    "id": "R09",
+    "question": "研究的招聘数据来自哪里，有多少有效样本，工作经验范围如何限定？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落91"],
+    "reference_note": "来自BOSS直聘的苏州地区AI相关招聘信息，经Python采集和人工筛选得到2568个有效样本，工作经验设定在五年以内。"
+  },
+  {
+    "id": "R10",
+    "question": "论文中软件与AI应用开发类岗位的样本数量和占比是多少？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格2第5行"],
+    "reference_note": "论文表2记录为818条、31.8%。这是论文表中的历史统计，不能替代当前文件重新筛选后的结果。"
+  },
+  {
+    "id": "R11",
+    "question": "苏州大学人工智能专业在论文中列出的必修学分、选修学分和应修选修学分分别是多少？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格3第3行"],
+    "reference_note": "必修学分89.5，开设选修学分68.0，应修选修学分22.5。需要按表头解释字段，不能将68.0解释成必须全部修读的学分。"
+  },
+  {
+    "id": "R12",
+    "question": "研究整理培养方案时，是否把通识教育必修课程纳入统计？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落97"],
+    "reference_note": "提取课程名称、类别和学分等信息，通识教育必修课程未纳入统计范围。"
+  },
+  {
+    "id": "R13",
+    "question": "岗位描述中的同一个技能出现多次，研究会重复计算需求次数吗？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落101"],
+    "reference_note": "不会，同一技能词条出现多次仅计为一项需求；文本处理还使用Jieba、自定义AI词典和部分同义词扩展。"
+  },
+  {
+    "id": "R14",
+    "question": "论文中的课程与技能映射词典依据什么建立？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落103"],
+    "reference_note": "依据部分高校AI专业学生访谈，并结合教育部相关行动计划中的核心知识体系和主流AI教材知识点，将课程名称映射为技能集合。"
+  },
+  {
+    "id": "R15",
+    "question": "无法映射到技能关键词的课程，在研究中如何处理？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落105"],
+    "reference_note": "标记为待补充，不参与后续匹配度计算。不能由此断言课程没有任何技能价值。"
+  },
+  {
+    "id": "R16",
+    "question": "研究为什么采用非参数方法比较岗位类别差异？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落117", "正文段落219"],
+    "reference_note": "论文报告各维度不符合正态性，且存在边界聚集、分布形态多样等特征，因此选择不依赖正态分布假设的非参数比较。"
+  },
+  {
+    "id": "R17",
+    "question": "论文为什么选择熵权法作为主要赋权方法？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落132"],
+    "reference_note": "论文强调熵权法能够根据指标差异进行客观透明的赋权，并讨论了其他方法在主观性或解释性方面的限制。回答应标明这是论文的方法选择理由，不推广为其他方法普遍不适用。"
+  },
+  {
+    "id": "R18",
+    "question": "论文在熵权法之外引入LightGBM，是为了补充什么信息？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落203"],
+    "reference_note": "熵权基于六类岗位均值的宏观变异，LightGBM从岗位个体数据提取特征重要性，补充维度与综合匹配度之间非线性关系的信息。不能解释为已验证真实就业预测能力。"
+  },
+  {
+    "id": "R19",
+    "question": "论文中的LightGBM回归使用什么输入、目标和交叉验证设置？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落204"],
+    "reference_note": "以八维度匹配度为输入，以文中所述八维度平均匹配度为回归目标，采用五折交叉验证、RMSE评价和Gain重要性。目标不是实际录用或就业结果。"
+  },
+  {
+    "id": "R20",
+    "question": "组合赋权中熵权部分的系数α设为多少，论文如何解释这一选择？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落209"],
+    "reference_note": "α设为0.6，论文意在使熵权主导，同时吸收岗位个体层面的补充信息。不能表述为通过独立就业标签验证得到的最优参数。"
+  },
+  {
+    "id": "R21",
+    "question": "TOPSIS中的正理想解和负理想解如何确定？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落163", "正文段落165"],
+    "reference_note": "正理想解取各指标加权标准化后的最大值，负理想解取最小值；完整回答需要同时说明两者。"
+  },
+  {
+    "id": "R22",
+    "question": "论文中数字化实施类的TOPSIS排名和相对贴近度是多少？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格12第2行", "正文段落215"],
+    "reference_note": "数字化实施类排名第一，相对贴近度0.6125；不能把0.6125解释为61.25%的录用概率。"
+  },
+  {
+    "id": "R23",
+    "question": "论文中哪两个维度的组合权重合计超过42%？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落211", "正文段落282"],
+    "reference_note": "综合项目开发和工程化与部署。表11分别报告0.2273和0.1950，合计0.4223。其含义是该评价方案中的组合权重，不是所有岗位的统一技能重要性。"
+  },
+  {
+    "id": "R24",
+    "question": "岗位类别整体差异显著后，论文使用什么方法进一步进行两两比较？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落182"],
+    "reference_note": "采用Dunn事后两两比较，并进行多重比较校正。当前段落提取没有完整展示具体校正名称，不应凭空补充。"
+  },
+  {
+    "id": "R25",
+    "question": "等权与组合权重排名比较的Kendall τ和P值是多少，是否达到统计显著？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落238"],
+    "reference_note": "τ为0.600，P为0.136，未达到常用0.05显著性水平。论文仍讨论整体稳健性，但不能把该检验说成显著证明了排名一致。"
+  },
+  {
+    "id": "R26",
+    "question": "论文如何解释南京大学编程语言维度得分偏低，能否因此断言实际教学不使用Python？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落275"],
+    "reference_note": "论文认为可能与Python未被充分纳入课程技能映射有关，同时说明多门专业课实际使用Python。不能将映射得分直接等同于真实教学覆盖。"
+  },
+  {
+    "id": "R27",
+    "question": "针对综合项目开发和工程化部署短板，论文提出了哪些课程改进方向？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落288"],
+    "reference_note": "包括综合实践课程、毕业设计项目实训，以及结合现有基础强化模型部署、容器化运维等工程实践。这是培养建议，不是个人学习成效保证。"
+  },
+  {
+    "id": "R28",
+    "question": "论文展望中，如何进一步提高技能提取和培养匹配评估的准确性？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文段落294"],
+    "reference_note": "结合毕业生实际就业情况，使用预训练语言模型提高语义提取精度，持续监测培养计划改进效果，并深入分析课程涉及的具体技能。"
+  },
+  {
+    "id": "R29",
+    "question": "附录课程技能映射表中，大模型与Agent开发课程对应哪些技能？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格19第61行"],
+    "reference_note": "对应LLM、RAG、Agent、LangChain、LlamaIndex、Prompt Engineering、Function Calling。附录是课程映射词典，不能据此断言苏州大学实际开设该课程。"
+  },
+  {
+    "id": "R30",
+    "question": "附录中，大语言模型课程映射到了哪些训练和推理相关技能？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格19第62行"],
+    "reference_note": "列出Transformer、预训练、微调、RLHF、LoRA、模型量化、推理优化。只能陈述附录映射，不代表任何特定学校的实际课程开设情况。"
+  },
+  {
+    "id": "R31",
+    "question": "附录课程映射中，哪门课程明确包含Docker和Kubernetes？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格19第129行"],
+    "reference_note": "云计算与大数据技术，映射虚拟化、Docker、Kubernetes、分布式存储、微服务。不能将通用词典条目直接当作苏州大学课程覆盖证据。"
+  },
+  {
+    "id": "R32",
+    "question": "附录中，软件工程课程实践对应哪些项目协作与交付技能？",
+    "expected_source": "research_paper.docx",
+    "expected_locators": ["正文表格19第124行"],
+    "reference_note": "团队项目、需求文档、设计文档、测试用例、Git协作。回答应明确来自附录通用课程映射表。"
+  }
+]

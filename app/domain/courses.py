@@ -17,6 +17,16 @@ class Course:
     source: str
     sheet: str
     row: int
+    source_sha256: str = ""
+    is_required: bool | None = None
+    major: str = ""
+    plan_version: str = ""
+    course_code: str = ""
+    course_category: str = ""
+    mapping_status: str = ""
+    pdf_page: int | None = None
+    pdf_source: str = ""
+    pdf_source_sha256: str = ""
 
 
 class CourseRepository(Protocol):
@@ -78,18 +88,52 @@ class CourseQueryService:
             "normalized_skill": skill_name,
             "match_method": "按技能列表解析，统一大小写和明确别名后精确匹配",
             "course_count": len(matched),
+            "required_course_count": sum(
+                course.is_required is True
+                for course in matched
+            ),
+            "elective_course_count": sum(
+                course.is_required is False
+                for course in matched
+            ),
+            "unknown_nature_count": sum(
+                course.is_required is None
+                for course in matched
+            ),
+            "unmapped_course_count": sum(
+                not parse_skill_list(course.skills)
+                for course in courses
+            ),
             "total_course_credits": sum(
                 course.credits for course in matched
             ),
             "courses": [
                 {
+                    "course_code": course.course_code,
                     "name": course.name,
                     "credits": course.credits,
                     "skills": course.skills,
+                    "is_required": course.is_required,
+                    "course_nature": (
+                        "必修"
+                        if course.is_required is True
+                        else "选修"
+                        if course.is_required is False
+                        else "未知"
+                    ),
+                    "major": course.major,
+                    "plan_version": course.plan_version,
+                    "mapping_status": course.mapping_status,
                     "evidence": {
                         "source": course.source,
                         "sheet": course.sheet,
                         "row": course.row,
+                        "source_sha256": course.source_sha256,
+                        "pdf_source": course.pdf_source,
+                        "pdf_page": course.pdf_page,
+                        "pdf_source_sha256": (
+                            course.pdf_source_sha256
+                        ),
                     },
                 }
                 for course in matched

@@ -1,27 +1,96 @@
+import argparse
+import asyncio
+from contextlib import asynccontextmanager
+
 from pathlib import Path
 from uuid import UUID,uuid4
 
-from langgraph.checkpoint.sqlite import SqliteSaver
-from langchain.agents import create_agent
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langchain_core.messages import AIMessageChunk
 
-from test_model import show_model_error
+from app.infrastructure.model_errors import show_model_error
 
 from app.prompts.loader import load_prompt
-
-from research_tools import (
-    analyze_school_skill_coverage,
-    get_job_detail,
-    query_job_requirements,
-    query_suda_courses,
-)
-
+from app.infrastructure.tool_events import ToolEventHandler
 from app.infrastructure.model_client import (
     create_chat_model,
     load_model_settings,
 )
 
-def run_chat(checkpointer):
+from app.agents.factory import build_research_agent
+
+from app.tools.jobs import (
+    query_job_requirements,
+    get_job_detail,
+    query_undergraduate_jobs,
+)
+
+from app.tools.curricula import (
+    query_suda_courses,
+    analyze_school_skill_coverage,
+    get_course_skill_evidence,
+)
+
+from app.tools.research import search_research_paper
+
+@asynccontextmanager
+async def open_tools(mode: str):
+    """按模式提供工具，并管理MCP连接生命周期。"""
+
+    if mode == "local":
+        yield [
+            query_suda_courses,
+            query_job_requirements,
+            analyze_school_skill_coverage,
+            get_job_detail,
+            search_research_paper,
+            get_course_skill_evidence,
+            query_undergraduate_jobs,
+        ]
+        return
+
+    # 只在MCP模式下导入、连接适配器。
+    from app.infrastructure.mcp_client import (
+        connect_career_tools,
+    )
+
+    async with connect_career_tools() as remote_tools:
+        expected = {
+            "query_courses",
+            "query_jobs",
+            "analyze_coverage",
+        }
+
+        discovered = {
+            tool.name
+            for tool in remote_tools
+        }
+
+        missing = expected - discovered
+
+        if missing:
+            raise RuntimeError(
+                "MCP服务缺少必要工具："
+                + "、".join(sorted(missing))
+            )
+
+        # 明确选择需要的远程工具。
+        selected = [
+            tool
+            for tool in remote_tools
+            if tool.name in expected
+        ]
+
+        # 尚未通过MCP提供的能力继续在本地运行。
+        yield [
+            *selected,
+            query_undergraduate_jobs,
+            get_course_skill_evidence,
+            get_job_detail,
+            search_research_paper,
+        ]
+        
+async def run_chat(checkpointer, tools, tool_mode: str):
     try:
         settings = load_model_settings()
         model = create_chat_model(settings)
@@ -41,23 +110,38 @@ def run_chat(checkpointer):
         print(f"提示词加载失败：{exc}")
         return
 
-    agent = create_agent(
+    agent = build_research_agent(
         model=model,
-        tools=[
-            query_suda_courses,
-            query_job_requirements,
-            analyze_school_skill_coverage,
-            get_job_detail,
-        ],
+        tools=tools,
         checkpointer=checkpointer,
         system_prompt=prompt.content,
     )
-
+    
     config = {
-        "configurable": {"thread_id": str(uuid4())},
+        "configurable": {
+            "thread_id": str(uuid4()),
+        },
         "recursion_limit": 20,
+        "metadata": {
+            "prompt_name": prompt.name,
+            "prompt_version": prompt.version,
+            "tool_mode": tool_mode,
+        },
+        "callbacks": [
+            ToolEventHandler(
+            log_path=(
+                Path(__file__).resolve().parent
+                / "runtime"
+                / "logs"
+                / "tool_events.jsonl"
+            )
+        )
+    ],
     }
 
+    print(f"工具模式：{tool_mode}")
+    if tool_mode == "mcp":
+        print("岗位、课程和覆盖分析走MCP；原文与论文检索走本地。")
     print("AI 人才供需研究助手")
     print(f"Prompt：{prompt.name} / {prompt.version}")
     print(f"当前会话：{config['configurable']['thread_id']}")
@@ -67,7 +151,9 @@ def run_chat(checkpointer):
     
     while True:
         try:
-            question = input("你：").strip()
+            question = (
+                await asyncio.to_thread(input, "你：")
+            ).strip()
         except (EOFError, KeyboardInterrupt):
             print("\n会话结束。")
             break
@@ -115,7 +201,7 @@ def run_chat(checkpointer):
             }
 
             try:
-                checkpoint = checkpointer.get_tuple(
+                checkpoint = await checkpointer.aget_tuple(
                     candidate_config
                 )
             except Exception as exc:
@@ -135,25 +221,24 @@ def run_chat(checkpointer):
             print("下一次提问将沿用该会话的历史。\n")
             continue
 
+        config["metadata"] = {
+            **config.get("metadata", {}),
+            "thread_id": config["configurable"]["thread_id"],
+            "request_id": str(uuid4()),
+        }        
+        
         try:
-            print("\n助手：", end="", flush=True)
 
-            for chunk, metadata in agent.stream(
+            print("\n[开始处理]", flush=True)
+            text_started = False
+
+            async for chunk, metadata in agent.astream(
                 {
                     "messages": [
                         {"role": "user", "content": question}
                     ]
                 },
-                config = {
-                    "configurable": {
-                        "thread_id": str(uuid4()),
-                    },
-                    "recursion_limit": 20,
-                    "metadata": {
-                        "prompt_name": prompt.name,
-                        "prompt_version": prompt.version,
-                    },
-                },
+                config=config,
                 stream_mode="messages",
             ):
                 # 只显示模型消息片段。
@@ -164,7 +249,20 @@ def run_chat(checkpointer):
 
                 # 当前模型常见的纯文本返回格式。
                 if isinstance(content, str):
-                    print(content, end="", flush=True)
+                    if content:
+                        if not text_started:
+                            print(
+                                "\n助手：",
+                                end="",
+                                flush=True,
+                            )
+                            text_started = True
+
+                        print(
+                            content,
+                            end="",
+                            flush=True,
+                        )
 
                 # 兼容以内容块列表返回文本的情况。
                 elif isinstance(content, list):
@@ -173,8 +271,21 @@ def run_chat(checkpointer):
                             isinstance(block, dict)
                             and block.get("type") == "text"
                         ):
+                            text = block.get("text", "")
+
+                            if not text:
+                                continue
+
+                            if not text_started:
+                                print(
+                                    "\n助手：",
+                                    end="",
+                                    flush=True,
+                                )
+                                text_started = True
+
                             print(
-                                block.get("text", ""),
+                                text,
                                 end="",
                                 flush=True,
                             )
@@ -186,18 +297,43 @@ def run_chat(checkpointer):
             show_model_error(exc, api_key)
             print()
 
-def main():
+async def main(tool_mode: str):
     project_root = Path(__file__).resolve().parent
     runtime_dir = project_root / "runtime"
 
-    runtime_dir.mkdir(parents=True, exist_ok=True)
+    runtime_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     database_path = runtime_dir / "checkpoints.sqlite"
 
-    with SqliteSaver.from_conn_string(
+    async with AsyncSqliteSaver.from_conn_string(
         str(database_path)
     ) as checkpointer:
-        run_chat(checkpointer)
+        async with open_tools(tool_mode) as tools:
+            await run_chat(
+                checkpointer=checkpointer,
+                tools=tools,
+                tool_mode=tool_mode,
+            )
+
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="AI岗位要求与培养方案覆盖分析助手"
+    )
+
+    parser.add_argument(
+        "--tools",
+        choices=["local", "mcp"],
+        default="local",
+        help="工具连接方式，默认使用local",
+    )
+
+    args = parser.parse_args()
+
+    try:
+        asyncio.run(main(args.tools))
+    except KeyboardInterrupt:
+        print("\n程序已退出。")

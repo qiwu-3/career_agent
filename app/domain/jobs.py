@@ -1,7 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
-
+from app.domain.job_quality import summarize_job_quality
 from app.domain.skills import parse_skill_list
+from app.domain.job_eligibility import (
+    assess_undergraduate_eligibility,
+)
 
 @dataclass(frozen=True)
 class Job:
@@ -14,7 +17,27 @@ class Job:
     source: str
     sheet: str
     row: int
+    original_skills: dict[str, str] = field(
+        default_factory=dict
+    )
+    excluded_skills: dict[str, list[str]] = field(
+        default_factory=dict
+    )
+    skill_rule_version: str = "legacy"
+    source_sha256: str = ""
+    city: str = ""
+    location: str = ""
 
+    company_name: str = ""
+    company_size: str = ""
+    employer_type: str = ""
+
+    salary_text: str = ""
+    education_text: str = ""
+    experience_text: str = ""
+
+    detail_url: str = ""
+    collected_at: str = ""
 
 class JobRepository(Protocol):
     """业务层需要的岗位数据访问能力。"""
@@ -35,16 +58,28 @@ class JobFilterError(ValueError):
         self.status = status
         self.available_categories = available_categories
 
+def normalize_city(value: str) -> str:
+    """处理城市名称首尾空白和末尾的“市”字。"""
+    city = value.strip()
+
+    if city.endswith("市"):
+        city = city[:-1]
+
+    return city.casefold()
 
 def filter_jobs(
     jobs: list[Job],
     title_keyword: str = "",
     category: str = "",
+    city: str = "",
+    eligibility_status: str = "",
 ) -> list[Job]:
-    """按照统一规则筛选岗位，不读取文件、不修改记录。"""
+    """统一筛选岗位，所有提供的条件取交集。"""
 
     title_keyword = title_keyword.strip()
     category = category.strip()
+    city_key = normalize_city(city)
+    eligibility_status = eligibility_status.strip()
 
     available_categories = sorted({
         job.category
@@ -66,18 +101,54 @@ def filter_jobs(
             available_categories=available_categories,
         )
 
-    return [
-        job
-        for job in jobs
+    allowed_statuses = {
+        "",
+        "eligible",
+        "needs_review",
+        "ineligible",
+    }
+
+    if eligibility_status not in allowed_statuses:
+        raise JobFilterError(
+            status="invalid_input",
+            message=(
+                "适用性条件只能为空、eligible、"
+                "needs_review或ineligible。"
+            ),
+            available_categories=available_categories,
+        )
+
+    matched = []
+
+    for job in jobs:
         if (
-            not title_keyword
-            or title_keyword.casefold() in job.title.casefold()
-        )
-        and (
-            not category
-            or category == job.category
-        )
-    ]
+            title_keyword
+            and title_keyword.casefold()
+            not in job.title.casefold()
+        ):
+            continue
+
+        if category and category != job.category:
+            continue
+
+        if (
+            city_key
+            and city_key != normalize_city(job.city)
+        ):
+            continue
+
+        if eligibility_status:
+            assessment = assess_undergraduate_eligibility(
+                education_text=job.education_text,
+                experience_text=job.experience_text,
+            )
+
+            if assessment["status"] != eligibility_status:
+                continue
+
+        matched.append(job)
+
+    return matched
 
 class JobQueryService:
     """查询岗位样本，并统计各技能维度的关键词出现情况。"""
@@ -89,7 +160,11 @@ class JobQueryService:
         self,
         title_keyword: str = "",
         category: str = "",
+        city: str = "",
+        eligibility_status: str = "",
     ) -> dict:
+        eligibility_status = eligibility_status.strip()
+        city = city.strip()
         title_keyword = title_keyword.strip()
         category = category.strip()
 
@@ -100,6 +175,8 @@ class JobQueryService:
                 jobs=jobs,
                 title_keyword=title_keyword,
                 category=category,
+                city=city,
+                eligibility_status=eligibility_status,
             )
         except JobFilterError as exc:
             return {
@@ -108,6 +185,8 @@ class JobQueryService:
                 "filters": {
                     "title_keyword": title_keyword,
                     "category": category,
+                    "city": city,
+                    "eligibility_status": eligibility_status,
                 },
                 "available_categories": exc.available_categories,
             }
@@ -119,6 +198,8 @@ class JobQueryService:
                 "filters": {
                     "title_keyword": title_keyword,
                     "category": category,
+                    "city": city,
+                    "eligibility_status": eligibility_status,
                 },
                 "available_categories": sorted({
                     job.category
@@ -166,6 +247,7 @@ class JobQueryService:
                             "row": job.row,
                             "dimension": dimension,
                             "extracted_skills": text,
+                            "source_sha256": job.source_sha256,
                         })
 
         profiles = {}
@@ -196,6 +278,8 @@ class JobQueryService:
             "filters": {
                 "title_keyword": title_keyword,
                 "category": category,
+                "city": city,
+                "eligibility_status": eligibility_status,
             },
             "sample_count": len(matched),
             "sources": sorted({job.source for job in matched}),
@@ -208,6 +292,7 @@ class JobQueryService:
                 "统一大小写和明确配置的别名，不推断技能上下位关系。",
                 "每个维度展示前10项技能，每项最多3条来源。",
             ],
+            "data_quality": summarize_job_quality(matched),
         }
        
     def get_detail(self, row: int) -> dict:
@@ -240,18 +325,45 @@ class JobQueryService:
             "status": "success",
             "title": job.title,
             "category": job.category,
+            "city": job.city,
+            "location": job.location,
+            "company_name": job.company_name,
+            "company_size": job.company_size,
+            "employer_type": job.employer_type,
+            "salary_text": job.salary_text,
+            "education_text": job.education_text,
+            "experience_text": job.experience_text,
+            "undergraduate_eligibility": (
+                assess_undergraduate_eligibility(
+                    education_text=job.education_text,
+                    experience_text=job.experience_text,
+                )
+            ),
+            "detail_url": job.detail_url,
+            "collected_at": job.collected_at,
             "description": job.description,
             "description_available": bool(job.description.strip()),
             "extracted_skills": job.skills,
+            "original_extracted_skills": job.original_skills,
+            "excluded_skills": job.excluded_skills,
+            "skill_rule_version": job.skill_rule_version,
             "evidence": {
                 "source": job.source,
                 "sheet": job.sheet,
                 "row": job.row,
+                "source_sha256": job.source_sha256,
             },
             "limitations": [
                 "原文来自当前历史岗位数据文件。",
                 "技能字段是已有提取结果，可能与原文存在偏差。",
                 "原文中的必须、优先、职责描述等应分别理解。",
                 "单条岗位要求不能直接推广到全部同类岗位。",
+                "空白字段表示资料缺失，不能推断为没有要求。",
+                "学历与经验仅做字段初筛，完整申请条件仍需核查招聘原文。",
+                "薪资为招聘原文标注，不代表实际录用待遇。",
+                "历史岗位链接不保证当前仍可访问或仍在招聘。",
+                "城市仅按工作城市字段匹配；指定城市时不纳入城市缺失的记录。",
+                "适用性仅根据结构化学历与经验字段判断，"
+                "初筛符合不代表满足全部招聘条件。",
             ],
         }
