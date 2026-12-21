@@ -7,7 +7,7 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 
-def build_research_agent(
+def build_career_agent(
     *,
     model: BaseChatModel,
     tools: Sequence[BaseTool],
@@ -15,10 +15,10 @@ def build_research_agent(
     system_prompt: str,
     enable_summarization: bool = True,
 ):
-    """统一创建岗位与培养方案分析Agent。
+    """创建面向苏州大学本科应届毕业生的职业问答 Agent。
 
     模型、工具和检查点由调用方提供。
-    本函数不打开数据库、不建立MCP连接、不接收终端输入。
+    本函数不打开数据库、不建立 MCP 连接、不接收终端输入。
     """
     if not system_prompt.strip():
         raise ValueError("系统提示词不能为空。")

@@ -1,10 +1,12 @@
 """岗位查询、岗位详情和应届生岗位列表工具。"""
+from collections import Counter
 
 from langchain.tools import tool
 
 from app.bootstrap import (
     job_service,
     job_opportunity_service,
+    job_repository,
 )
 from app.infrastructure.job_dataset import JOB_FILE
 from app.infrastructure.job_repository import JobDataError
@@ -142,3 +144,44 @@ def query_undergraduate_jobs(
             "error_type": type(exc).__name__,
             "message": str(exc),
         }
+
+@tool
+def list_job_filters() -> dict:
+    """查询当前历史岗位样本中的岗位类别和工作城市。
+
+    用户询问有哪些岗位类别、哪些城市，
+    或需要确认完整类别名称时使用。
+    数量仅代表当前数据中的记录数，不代表实时市场需求。
+    """
+    try:
+        jobs = job_repository.list_jobs()
+    except JobDataError as exc:
+        return {
+            "status": "data_error",
+            "message": str(exc),
+        }
+
+    categories = Counter(
+        job.category for job in jobs if job.category
+    )
+    cities = Counter(
+        job.city for job in jobs if job.city
+    )
+
+    return {
+        "status": "success",
+        "total": len(jobs),
+        "categories": [
+            {"name": name, "count": count}
+            for name, count in categories.most_common()
+        ],
+        "cities": [
+            {"name": name, "count": count}
+            for name, count in cities.most_common()
+        ],
+        "limitations": [
+            "仅描述当前读取的历史岗位样本。",
+            "类别为已有分类，不代表人工全部核验。",
+            "记录数量不是实时招聘数量或推荐排名。",
+        ],
+    }

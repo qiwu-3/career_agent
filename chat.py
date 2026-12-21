@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-from contextlib import asynccontextmanager
 
 from pathlib import Path
 from uuid import UUID,uuid4
@@ -16,80 +15,26 @@ from app.infrastructure.model_client import (
     create_chat_model,
     load_model_settings,
 )
+from app.agents.tool_registry import open_tools
 
-from app.agents.factory import build_research_agent
+from app.agents.factory import build_career_agent
 
-from app.tools.jobs import (
-    query_job_requirements,
-    get_job_detail,
-    query_undergraduate_jobs,
-)
+def extract_text(content) -> str:
+    """从模型消息中提取可显示的文本。"""
+    if isinstance(content, str):
+        return content
 
-from app.tools.curricula import (
-    query_suda_courses,
-    analyze_school_skill_coverage,
-    get_course_skill_evidence,
-)
+    if isinstance(content, list):
+        return "".join(
+            block["text"]
+            for block in content
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        )
 
-from app.tools.research import search_research_paper
+    return ""
 
-@asynccontextmanager
-async def open_tools(mode: str):
-    """按模式提供工具，并管理MCP连接生命周期。"""
-
-    if mode == "local":
-        yield [
-            query_suda_courses,
-            query_job_requirements,
-            analyze_school_skill_coverage,
-            get_job_detail,
-            search_research_paper,
-            get_course_skill_evidence,
-            query_undergraduate_jobs,
-        ]
-        return
-
-    # 只在MCP模式下导入、连接适配器。
-    from app.infrastructure.mcp_client import (
-        connect_career_tools,
-    )
-
-    async with connect_career_tools() as remote_tools:
-        expected = {
-            "query_courses",
-            "query_jobs",
-            "analyze_coverage",
-        }
-
-        discovered = {
-            tool.name
-            for tool in remote_tools
-        }
-
-        missing = expected - discovered
-
-        if missing:
-            raise RuntimeError(
-                "MCP服务缺少必要工具："
-                + "、".join(sorted(missing))
-            )
-
-        # 明确选择需要的远程工具。
-        selected = [
-            tool
-            for tool in remote_tools
-            if tool.name in expected
-        ]
-
-        # 尚未通过MCP提供的能力继续在本地运行。
-        yield [
-            *selected,
-            query_undergraduate_jobs,
-            get_course_skill_evidence,
-            get_job_detail,
-            search_research_paper,
-        ]
-        
 async def run_chat(checkpointer, tools, tool_mode: str):
     try:
         settings = load_model_settings()
@@ -110,7 +55,7 @@ async def run_chat(checkpointer, tools, tool_mode: str):
         print(f"提示词加载失败：{exc}")
         return
 
-    agent = build_research_agent(
+    agent = build_career_agent(
         model=model,
         tools=tools,
         checkpointer=checkpointer,
@@ -142,7 +87,7 @@ async def run_chat(checkpointer, tools, tool_mode: str):
     print(f"工具模式：{tool_mode}")
     if tool_mode == "mcp":
         print("岗位、课程和覆盖分析走MCP；原文与论文检索走本地。")
-    print("AI 人才供需研究助手")
+    print("苏州大学本科应届毕业生职业问答助手")
     print(f"Prompt：{prompt.name} / {prompt.version}")
     print(f"当前会话：{config['configurable']['thread_id']}")
     print("输入 /id 查看会话编号。")
@@ -245,51 +190,16 @@ async def run_chat(checkpointer, tools, tool_mode: str):
                 if not isinstance(chunk, AIMessageChunk):
                     continue
 
-                content = chunk.content
+                text = extract_text(chunk.content)
+                if not text:
+                    continue
 
-                # 当前模型常见的纯文本返回格式。
-                if isinstance(content, str):
-                    if content:
-                        if not text_started:
-                            print(
-                                "\n助手：",
-                                end="",
-                                flush=True,
-                            )
-                            text_started = True
+                if not text_started:
+                    print("\n助手：", end="", flush=True)
+                    text_started = True
 
-                        print(
-                            content,
-                            end="",
-                            flush=True,
-                        )
-
-                # 兼容以内容块列表返回文本的情况。
-                elif isinstance(content, list):
-                    for block in content:
-                        if (
-                            isinstance(block, dict)
-                            and block.get("type") == "text"
-                        ):
-                            text = block.get("text", "")
-
-                            if not text:
-                                continue
-
-                            if not text_started:
-                                print(
-                                    "\n助手：",
-                                    end="",
-                                    flush=True,
-                                )
-                                text_started = True
-
-                            print(
-                                text,
-                                end="",
-                                flush=True,
-                            )
-
+                print(text, end="", flush=True)
+                
             print("\n")
 
         except Exception as exc:
@@ -321,7 +231,7 @@ async def main(tool_mode: str):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="AI岗位要求与培养方案覆盖分析助手"
+        description="面向苏州大学本科应届毕业生的职业问答助手"
     )
 
     parser.add_argument(

@@ -84,6 +84,24 @@ for major in (
         ),
     )
 
+# 2026级四个专业的培养方案。
+for major in (
+    "人工智能",
+    "数据科学与大数据技术",
+    "机器人工程",
+    "机械电子工程",
+):
+    CURRICULA[(major, "2026")] = CurriculumConfig(
+        major=major,
+        version="2026",
+        filename=f"苏州大学_{major}_2026_课程技能匹配.xlsx",
+        mapping_note=(
+            "2026级课程资料。"
+            "技能映射依据和教学大纲适用性以工作簿中的证据说明为准；"
+            "课程覆盖不代表学生已经掌握。"
+        ),
+    )
+
 def get_curriculum(
     major: str,
     version: str = "2024",

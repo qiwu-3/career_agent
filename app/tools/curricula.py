@@ -29,6 +29,19 @@ def curriculum_options() -> list[dict]:
     ]
 
 @tool
+def list_supported_curricula() -> dict:
+    """查询已登记的专业和入学年级。
+
+    用户询问支持哪些专业、年级，或需要了解可查询范围时使用。
+    返回注册配置，不代表所有文件已通过数据质量核验。
+    """
+    return {
+        "status": "success",
+        "school": "苏州大学",
+        "curricula": curriculum_options(),
+    }
+
+@tool
 def query_suda_courses(
     skill: str,
     major: str = "",
@@ -38,7 +51,7 @@ def query_suda_courses(
 
     必须明确专业，不得默认使用人工智能专业。
     当前支持未来科学与工程学院四个专业的
-    2024级和2025级培养方案。
+    2024级、2025级和2026级培养方案。
     必须明确专业和入学年级，不能自行默认。
     返回课程、必选修属性和来源。
 
