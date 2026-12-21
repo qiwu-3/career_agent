@@ -2,6 +2,10 @@ python-dotenv
 langchain
 langchain-openai
 langgraph
-pandas
-openpyxl
+pandas>=2.2
+openpyxl>=3.1
 langgraph-checkpoint-sqlite
+pydantic>=2,<3
+jieba
+rank-bm25
+mcp>=1,<2

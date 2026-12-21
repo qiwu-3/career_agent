@@ -12,3 +12,6 @@ __pycache__/
 # 私有资料与运行产物
 data/private/
 runtime/
+
+# Node依赖
+node_modules/

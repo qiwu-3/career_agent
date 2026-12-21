@@ -1,0 +1,106 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+COURSE_DIR = PROJECT_ROOT / "data" / "private" / "courses"
+
+
+@dataclass(frozen=True)
+class CurriculumConfig:
+    """一个专业、一个版本对应的课程数据配置。"""
+
+    major: str
+    version: str
+    filename: str
+    mapping_note: str
+
+    @property
+    def path(self) -> Path:
+        return COURSE_DIR / self.filename
+
+
+CURRICULA = {
+    ("人工智能", "2024"): CurriculumConfig(
+        major="人工智能",
+        version="2024",
+        filename="苏州大学_课程技能匹配.xlsx",
+        mapping_note=(
+            "2024培养方案；同代码课程参考教学大纲核验，其余保留课程名保守映射。"
+            "大纲跨年份/专业适用性待确认；候选不计入默认查询。"
+        ),
+    ),
+    ("数据科学与大数据技术", "2024"): CurriculumConfig(
+        major="数据科学与大数据技术",
+        version="2024",
+        filename=(
+            "苏州大学_数据科学与大数据技术"
+            "_2024_课程技能匹配.xlsx"
+        ),
+        mapping_note=(
+            "2024培养方案；同代码课程参考教学大纲核验，其余保留课程名保守映射。"
+            "大纲跨年份/专业适用性待确认；候选不计入默认查询。"
+        ),
+    ),
+    ("机器人工程", "2024"): CurriculumConfig(
+        major="机器人工程",
+        version="2024",
+        filename="苏州大学_机器人工程_2024_课程技能匹配.xlsx",
+        mapping_note=(
+            "2024培养方案；同代码课程参考教学大纲核验，其余保留课程名保守映射。"
+            "大纲跨年份/专业适用性待确认；候选不计入默认查询。"
+        ),
+    ),
+    ("机械电子工程", "2024"): CurriculumConfig(
+        major="机械电子工程",
+        version="2024",
+        filename="苏州大学_机械电子工程_2024_课程技能匹配.xlsx",
+        mapping_note=(
+            "2024培养方案；同代码课程参考教学大纲核验，其余保留课程名保守映射。"
+            "大纲跨年份/专业适用性待确认；候选不计入默认查询。"
+        ),
+    ),
+}
+
+# 2025级四个专业的培养方案。
+for major in (
+    "人工智能",
+    "数据科学与大数据技术",
+    "机器人工程",
+    "机械电子工程",
+):
+    CURRICULA[(major, "2025")] = CurriculumConfig(
+        major=major,
+        version="2025",
+        filename=(
+            f"苏州大学_{major}_2025_课程技能匹配.xlsx"
+        ),
+        mapping_note=(
+            "适用于2025级学生。"
+            "课程、学分和必选修属性来自2025级培养方案；"
+            "技能依据包括同代码历史教学大纲参考"
+            "及课程名称保守映射。"
+            "历史大纲对本届的适用性仍需确认。"
+        ),
+    )
+
+def get_curriculum(
+    major: str,
+    version: str = "2024",
+) -> CurriculumConfig:
+    """只查找明确登记的数据，不自动退回AI专业。"""
+
+    key = (major.strip(), version.strip())
+
+    if key not in CURRICULA:
+        available = "、".join(
+            f"{name}（{year}）"
+            for name, year in CURRICULA
+        )
+
+        raise ValueError(
+            f"未支持的专业或版本：{key}。"
+            f"可用配置：{available}"
+        )
+
+    return CURRICULA[key]

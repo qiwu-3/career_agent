@@ -1,9 +1,4 @@
-import os
 import openai
-from pathlib import Path
-
-from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
 
 def show_model_error(exc: Exception, api_key: str):
     def safe_text(value):
@@ -86,52 +81,3 @@ def show_model_error(exc: Exception, api_key: str):
 
     print(f"详细信息：{safe_text(detail)}")
     print(f"排查建议：{suggestion}")
-
-def main():
-    # 明确读取当前脚本所在目录中的配置文件。
-    env_path = Path(__file__).resolve().parent / ".env"
-    load_dotenv(env_path)
-
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
-    model_name = os.getenv("LLM_MODEL", "").strip()
-
-    if not all([api_key, base_url, model_name]):
-        raise ValueError(
-            "请在 .env 中填写 LLM_API_KEY、LLM_BASE_URL 和 LLM_MODEL"
-        )
-
-    model = ChatOpenAI(
-        model=model_name,
-        api_key=api_key,
-        base_url=base_url,
-        timeout=60,
-        max_retries=1,
-    )
-
-    messages = [
-        (
-            "system",
-            "你是一名高校 AI 人才供需研究助手。"
-            "请用中文简洁回答；缺少数据时不要编造。",
-        ),
-        (
-            "human",
-            "请介绍你可以如何协助分析高校课程与企业岗位需求，"
-            "控制在100字以内。",
-        ),
-    ]
-
-    print("正在请求模型……")
-
-    try:
-        response = model.invoke(messages)
-    except Exception as exc:
-        show_model_error(exc, api_key)
-        raise SystemExit(1)
-    else:
-        print("\n模型回答：")
-        print(response.content)
-
-if __name__ == "__main__":
-    main()

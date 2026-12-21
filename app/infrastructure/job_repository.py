@@ -1,8 +1,14 @@
 from pathlib import Path
-
+import hashlib
+from io import BytesIO
 import pandas as pd
 
 from app.domain.jobs import Job
+
+from app.domain.skill_validation import (
+    RULE_VERSION,
+    validate_extracted_skills,
+)
 
 
 # 业务维度名称与 Excel 列名之间的对应关系。
@@ -14,7 +20,11 @@ SKILL_COLUMNS = {
     "工程化与部署": "技能_D3_工程化与部署",
     "综合项目开发": "技能_D4_综合项目开发",
 }
-
+OPTIONAL_SKILL_COLUMNS = {
+    "数学基础": "技能_B1_数学基础",
+    "机械与机器人技能": "技能_E1_机械与机器人技能",
+    "电子与控制技能": "技能_E2_电子与控制技能",
+}
 
 class JobDataError(Exception):
     """岗位数据读取或格式异常。"""
@@ -40,7 +50,13 @@ class ExcelJobRepository:
             )
 
         try:
-            with pd.ExcelFile(self.file_path) as workbook:
+            file_bytes = self.file_path.read_bytes()
+
+            source_sha256 = hashlib.sha256(
+                file_bytes
+            ).hexdigest()
+
+            with pd.ExcelFile(BytesIO(file_bytes)) as workbook:
                 sheet_name = workbook.sheet_names[0]
                 df = pd.read_excel(
                     workbook,
@@ -80,24 +96,72 @@ class ExcelJobRepository:
                     f"岗位文件第 {position} 行缺少职位标题。"
                 )
 
-            skills = {
+            original_skills = {
                 dimension: cell_text(record[column])
                 for dimension, column in SKILL_COLUMNS.items()
             }
 
+            original_skills.update({
+                dimension: cell_text(
+                    record.get(column, "")
+                )
+                for dimension, column
+                in OPTIONAL_SKILL_COLUMNS.items()
+                if column in df.columns
+            })
+
+            description = cell_text(record["职位描述"])
+
+            skills, excluded_skills = validate_extracted_skills(
+                fields=original_skills,
+                original_text=f"{title}\n{description}",
+            )
+
             jobs.append(
                 Job(
+                                        city=cell_text(
+                        record.get("工作城市", "")
+                    ),
+                    location=cell_text(
+                        record.get("工作地点", "")
+                    ),
+                    company_name=cell_text(
+                        record.get("公司名称", "")
+                    ),
+                    company_size=cell_text(
+                        record.get("公司规模", "")
+                    ),
+                    employer_type=cell_text(
+                        record.get("单位类型", "")
+                    ),
+                    salary_text=cell_text(
+                        record.get("薪资", "")
+                    ),
+                    education_text=cell_text(
+                        record.get("学历要求", "")
+                    ),
+                    experience_text=cell_text(
+                        record.get("经验要求", "")
+                    ),
+                    detail_url=cell_text(
+                        record.get("职位详情链接", "")
+                    ),
+                    collected_at=cell_text(
+                        record.get("数据采集时间", "")
+                    ),
                     title=title,
                     category=cell_text(
                         record["AI岗位类别名称"]
                     ),
-                    description=cell_text(
-                        record["职位描述"]
-                    ),
+                    description=description,
                     skills=skills,
                     source=self.file_path.name,
                     sheet=sheet_name,
                     row=position,
+                    original_skills=original_skills,
+                    excluded_skills=excluded_skills,
+                    skill_rule_version=RULE_VERSION,
+                    source_sha256=source_sha256,
                 )
             )
 
