@@ -124,13 +124,99 @@
       border-left: 3px solid #94a3b8;
       color: #475569;
     }
+    .service-notice {
+      margin: 18px 0;
+      padding: 14px;
+      background: #f8fafc;
+      border: 1px solid #dbe3ee;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #475569;
+    }
+
+    .service-notice p {
+      margin: 8px 0;
+    }
+
+    .service-notice details {
+      margin: 10px 0;
+    }
+
+    .service-notice summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .service-notice ul {
+      padding-left: 20px;
+    }
   </style>
 </head>
 <body>
   <main>
     <h1>苏州大学职业问答助手</h1>
     <p>了解历史岗位要求，核对培养方案中的课程与技能依据。</p>
+    <aside class="service-notice" aria-label="使用说明">
+      <p>
+        本助手提供历史岗位信息与培养方案对照，
+        回答不代表学校或招聘单位立场。
+      </p>
 
+      <details>
+        <summary>数据范围与使用限制</summary>
+        <ul>
+          <li>
+            岗位来自历史样本，不保证仍在招聘，
+            查询结果不代表当前完整市场。
+          </li>
+          <li>
+            当前课程资料覆盖四个专业的2024、2025、2026级，
+            具体范围以查询工具返回为准。
+          </li>
+          <li>
+            课程覆盖不代表个人已经掌握；
+            未找到依据也不代表学校没有教授。
+          </li>
+          <li>
+            学历和经验字段初筛不等于完整申请资格审核，
+            重要决定请核查原始资料和最新招聘信息。
+          </li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>隐私与对话保存</summary>
+        <ul>
+          <li>邮箱登录和身份验证由Supabase处理。</li>
+          <li>
+            为生成回答，你的问题、必要的历史上下文及查询证据，
+            可能发送给Moonshot聊天模型服务。
+          </li>
+          <li>
+            使用论文检索时，检索问题和相关文档内容
+            可能发送给阿里云Embedding服务。
+          </li>
+          <li>
+            对话检查点保存在后端数据库，用于连续对话；
+            当前尚未设置自动清理期限，也未提供自助删除入口。
+          </li>
+          <li>
+            “开始新对话”、刷新页面或退出登录，
+            不等于删除后端已保存的对话记录。
+          </li>
+          <li>
+            请勿提交密码、API密钥、身份证号、
+            联系方式等非必要敏感信息。
+          </li>
+        </ul>
+      </details>
+
+      <p>
+        当前每账号每天最多3次提问，按北京时间计算；
+        已扣减额度的请求即使处理失败，也可能占用一次。
+      </p>
+    </aside>
     <p id="status" role="status">正在加载登录服务……</p>
 
     <form id="login-form" hidden>
