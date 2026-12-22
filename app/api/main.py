@@ -140,7 +140,6 @@ async def chat(
     try:
         settings = load_model_settings()
         serializer = create_thread_serializer()
-        used_count = await consume_chat_quota(user_id)
 
         if payload.thread_id:
             try:
@@ -170,6 +169,9 @@ async def chat(
                 ) from exc
         else:
             thread_id = str(uuid4())
+
+        used_count = await consume_chat_quota(user_id)
+
         model = create_chat_model(settings)
         prompt = load_prompt(
             name="career_assistant",

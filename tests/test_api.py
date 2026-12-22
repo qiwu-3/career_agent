@@ -151,6 +151,23 @@ class ApiTests(unittest.TestCase):
         self.quota.assert_awaited_once_with(TEST_USER_ID)
         self.model.assert_not_called()
 
+    def test_invalid_thread_does_not_consume_quota(self):
+        app.dependency_overrides[
+            get_current_user_id
+        ] = fake_user_id
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/chat",
+                json={
+                    "message": "你好",
+                    "thread_id": "invalid-session",
+                },
+            )
+
+        self.assertEqual(response.status_code, 401)
+        self.quota.assert_not_awaited()
+        self.model.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
