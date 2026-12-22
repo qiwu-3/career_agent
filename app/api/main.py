@@ -13,7 +13,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, Field
 
 from app.agents.factory import build_career_agent
@@ -23,6 +22,7 @@ from app.infrastructure.model_client import (
     load_model_settings,
 )
 from app.infrastructure.private_data import download_private_data
+from app.infrastructure.checkpoints import open_checkpointer
 from app.prompts.loader import load_prompt
 from app.api.auth import get_current_user_id
 from app.api.quota import (
@@ -56,14 +56,7 @@ async def lifespan(app: FastAPI):
     load_dotenv(PROJECT_ROOT / ".env")
     await download_private_data()
 
-    runtime_dir = PROJECT_ROOT / "runtime"
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-
-    database_path = runtime_dir / "checkpoints.sqlite"
-
-    async with AsyncSqliteSaver.from_conn_string(
-        str(database_path)
-    ) as checkpointer:
+    async with open_checkpointer() as checkpointer:
         app.state.checkpointer = checkpointer
         yield
 
