@@ -22,12 +22,14 @@ from app.infrastructure.model_client import (
     create_chat_model,
     load_model_settings,
 )
+from app.infrastructure.private_data import download_private_data
 from app.prompts.loader import load_prompt
 from app.api.auth import get_current_user_id
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -43,12 +45,12 @@ class ChatResponse(BaseModel):
     thread_id: str
     answer: str
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     load_dotenv(PROJECT_ROOT / ".env")
+    await download_private_data()
+
     runtime_dir = PROJECT_ROOT / "runtime"
-    runtime_dir.mkdir(parents=True, exist_ok=True)
 
     database_path = runtime_dir / "checkpoints.sqlite"
 
