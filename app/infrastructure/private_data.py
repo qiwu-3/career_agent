@@ -48,7 +48,10 @@ async def download_private_data() -> None:
     bucket_path = quote(bucket, safe="")
 
     async with httpx.AsyncClient(
-        headers={"apikey": secret},
+        headers={
+            "apikey": secret,
+            "Authorization": f"Bearer {secret}",
+        },
         timeout=httpx.Timeout(120.0, connect=15.0),
     ) as client:
         # 列出 courses 文件夹内的对象，兼容实际文件名。
