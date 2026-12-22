@@ -1,19 +1,7 @@
 import re
-from pathlib import Path
-
 from app.domain.skills import parse_skill_list
+from app.infrastructure.job_dataset import JOB_FILE
 from app.infrastructure.job_repository import ExcelJobRepository
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-JOB_FILE = (
-    PROJECT_ROOT
-    / "data"
-    / "private"
-    / "jobs"
-    / "统计.xlsx"
-)
 
 # 只检查三种异常高频短词。
 # 这些规则用于发现疑点，不是完整的技能提取器。
@@ -37,7 +25,7 @@ def main():
     repository = ExcelJobRepository(JOB_FILE)
     jobs = repository.list_jobs()
 
-    # 与之前的分析范围保持一致。
+    # 使用当前JOB_FILE中的岗位数据，标题筛选仅用于人工审计示例。
     matched_jobs = [
         job
         for job in jobs
