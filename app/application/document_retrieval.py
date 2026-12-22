@@ -182,6 +182,7 @@ class DocumentRetrievalService:
                 ) from exc
 
             self.store = loaded_store
+            persist_index(index_path)
             self.built = True
 
             return "loaded"
