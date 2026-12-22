@@ -11,3 +11,6 @@ rank-bm25
 mcp>=1,<2
 fastapi>=0.115
 uvicorn[standard]>=0.34
+slowapi>=0.1.9
+itsdangerous>=2.2
+httpx>=0.27,<1

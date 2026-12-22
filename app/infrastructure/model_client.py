@@ -57,4 +57,5 @@ def create_chat_model(settings: ModelSettings) -> ChatOpenAI:
         base_url=settings.base_url,
         timeout=settings.timeout,
         max_retries=settings.max_retries,
+        max_tokens=3000,
     )

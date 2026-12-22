@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>苏州大学职业问答助手</title>
+  <style>
+    body {
+      margin: 0;
+      background: #f4f7fb;
+      color: #172033;
+      font-family: system-ui, sans-serif;
+    }
+    main {
+      max-width: 620px;
+      margin: 60px auto;
+      padding: 28px;
+      background: white;
+      border-radius: 16px;
+    }
+    input, button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      margin-top: 12px;
+      font: inherit;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: .5;
+      cursor: wait;
+    }
+    #status {
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+    textarea {
+        box-sizing: border-box;
+        width: 100%;
+        margin-top: 12px;
+        padding: 12px;
+        font: inherit;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        resize: vertical;
+    }
+    #messages {
+        margin: 20px 0;
+    }
+    .message {
+        padding: 14px;
+        margin: 12px 0;
+        border-radius: 10px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: 1.7;
+    }
+    .message.user {
+        background: #eff6ff;
+    }
+    .message.assistant {
+        background: #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>苏州大学职业问答助手</h1>
+    <p>了解历史岗位要求，核对培养方案中的课程与技能依据。</p>
+
+    <p id="status" role="status">正在加载登录服务……</p>
+
+    <form id="login-form" hidden>
+      <label for="email">邮箱</label>
+      <input
+        id="email"
+        type="email"
+        autocomplete="email"
+        placeholder="请输入你的邮箱"
+        required
+      >
+      <button id="login-button" type="submit">
+        发送登录链接
+      </button>
+    </form>
+
+    <button id="logout-button" type="button" hidden>
+      退出登录
+    </button>
+
+    <section id="chat-section" hidden>
+    <button id="new-chat-button" type="button">开始新对话</button>
+
+    <div id="messages" role="log" aria-live="polite"></div>
+
+    <form id="chat-form">
+        <label for="question">你的问题</label>
+        <textarea
+        id="question"
+        rows="4"
+        maxlength="2000"
+        placeholder="例如：大模型开发岗位在历史样本中提到了哪些技能？"
+        required
+        ></textarea>
+        <button id="send-button" type="submit">发送</button>
+    </form>
+
+    <p id="chat-status" role="status"></p>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const statusEl = document.getElementById("status");
+    const loginForm = document.getElementById("login-form");
+    const loginButton = document.getElementById("login-button");
+    const logoutButton = document.getElementById("logout-button");
+    const chatSection = document.getElementById("chat-section");
+    const chatForm = document.getElementById("chat-form");
+    const questionInput = document.getElementById("question");
+    const sendButton = document.getElementById("send-button");
+    const newChatButton = document.getElementById("new-chat-button");
+    const messagesEl = document.getElementById("messages");
+    const chatStatus = document.getElementById("chat-status");
+
+    let threadId = null;
+    let currentUserId = null;
+    let conversationVersion = 0;
+    let busy = false;
+
+    function resetConversation() {
+        conversationVersion += 1;
+        threadId = null;
+        busy = false;
+        messagesEl.replaceChildren();
+        questionInput.value = "";
+        chatStatus.textContent = "";
+        sendButton.disabled = false;
+        newChatButton.disabled = false;
+    }
+
+    function addMessage(role, text) {
+        const element = document.createElement("div");
+        element.className = `message ${role}`;
+        element.textContent =
+            `${role === "user" ? "你" : "助手"}：\n${text}`;
+        messagesEl.appendChild(element);
+        element.scrollIntoView({ block: "nearest" });
+    }
+
+    async function initialize() {
+      const response = await fetch("/auth/config");
+
+      if (!response.ok) {
+        throw new Error("登录服务尚未就绪，请稍后再试。");
+      }
+
+      const config = await response.json();
+
+      const authClient = window.supabase.createClient(
+        config.url,
+        config.publishable_key
+      );
+
+    function showSession(session) {
+        const nextUserId = session?.user?.id || null;
+
+        if (nextUserId !== currentUserId) {
+            resetConversation();
+            currentUserId = nextUserId;
+        }
+
+        const loggedIn = Boolean(session);
+
+        loginForm.hidden = loggedIn;
+        logoutButton.hidden = !loggedIn;
+        chatSection.hidden = !loggedIn;
+
+        statusEl.textContent = loggedIn
+            ? `已登录：${session.user.email || "当前用户"}`
+            : "登录后即可使用助手。首次使用也可直接输入邮箱。";
+        }
+
+      authClient.auth.onAuthStateChange((_event, session) => {
+        showSession(session);
+      });
+
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      showSession(data.session);
+      newChatButton.addEventListener("click", () => {
+        resetConversation();
+        questionInput.focus();
+        });
+
+        chatForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const message = questionInput.value.trim();
+        if (!message || busy || !currentUserId) return;
+
+        const version = conversationVersion;
+        const submittingUserId = currentUserId;
+
+        busy = true;
+        sendButton.disabled = true;
+        newChatButton.disabled = true;
+        chatStatus.textContent = "正在处理，请稍候……";
+
+        try {
+            const { data, error } = await authClient.auth.getSession();
+            if (error) throw error;
+
+            if (
+            version !== conversationVersion ||
+            submittingUserId !== currentUserId
+            ) {
+            return;
+            }
+
+            if (
+            !data.session ||
+            data.session.user.id !== submittingUserId
+            ) {
+            throw new Error("登录已失效，请重新登录。");
+            }
+
+            addMessage("user", message);
+            questionInput.value = "";
+
+            const response = await fetch("/chat", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${data.session.access_token}`
+            },
+            body: JSON.stringify({
+                message,
+                thread_id: threadId
+            })
+            });
+
+            const result = await response.json().catch(() => null);
+
+            if (!response.ok) {
+            const detail =
+                typeof result?.detail === "string" ? result.detail : null;
+
+            throw new Error(
+                detail ||
+                (response.status === 429
+                ? "请求过于频繁，请稍后再试。"
+                : `请求失败，状态码：${response.status}`)
+            );
+            }
+
+            if (version !== conversationVersion) return;
+
+            if (
+            typeof result?.answer !== "string" ||
+            typeof result?.thread_id !== "string"
+            ) {
+            throw new Error("服务返回格式异常，请稍后再试。");
+            }
+
+            threadId = result.thread_id;
+            addMessage("assistant", result.answer);
+            chatStatus.textContent = "";
+        } catch (error) {
+            if (version === conversationVersion) {
+            chatStatus.textContent = error.message;
+            }
+        } finally {
+            if (version === conversationVersion) {
+            busy = false;
+            sendButton.disabled = false;
+            newChatButton.disabled = false;
+            }
+        }
+        });
+    loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        loginButton.disabled = true;
+
+        try {
+          const email = document.getElementById("email").value.trim();
+
+          const { error } = await authClient.auth.signInWithOtp({
+            email,
+            options: {
+              emailRedirectTo: window.location.origin + "/"
+            }
+          });
+
+          if (error) throw error;
+
+          statusEl.textContent =
+            "登录邮件已发送，请打开邮箱，点击邮件中的登录链接。";
+        } catch (error) {
+          statusEl.textContent = "发送失败：" + error.message;
+        } finally {
+          loginButton.disabled = false;
+        }
+      });
+
+      logoutButton.addEventListener("click", async () => {
+        const { error } = await authClient.auth.signOut();
+
+        if (error) {
+          statusEl.textContent = "退出失败：" + error.message;
+        }
+      });
+    }
+
+    initialize().catch((error) => {
+      statusEl.textContent = "登录服务加载失败：" + error.message;
+    });
+  </script>
+</body>
+</html>

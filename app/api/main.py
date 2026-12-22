@@ -1,10 +1,18 @@
 """职业问答助手的 HTTP API。"""
+import os
+from itsdangerous import (
+    BadSignature,
+    SignatureExpired,
+    URLSafeTimedSerializer,
+)
+from dotenv import load_dotenv
+from fastapi.responses import FileResponse
 
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from pydantic import BaseModel, Field
 
@@ -15,14 +23,20 @@ from app.infrastructure.model_client import (
     load_model_settings,
 )
 from app.prompts.loader import load_prompt
+from app.api.auth import get_current_user_id
 
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+
+limiter = Limiter(key_func=get_remote_address)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
-    thread_id: str | None = Field(default=None, max_length=128)
+    thread_id: str | None = Field(default=None, max_length=512)
 
 
 class ChatResponse(BaseModel):
@@ -32,6 +46,7 @@ class ChatResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    load_dotenv(PROJECT_ROOT / ".env")
     runtime_dir = PROJECT_ROOT / "runtime"
     runtime_dir.mkdir(parents=True, exist_ok=True)
 
@@ -48,7 +63,21 @@ app = FastAPI(
     title="苏州大学本科应届毕业生职业问答助手",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
+)
 
+def create_thread_serializer():
+    secret = os.getenv("SESSION_SIGNING_SECRET", "").strip()
+    if not secret:
+        raise RuntimeError("缺少 SESSION_SIGNING_SECRET 配置。")
+
+    return URLSafeTimedSerializer(
+        secret,
+        salt="career-agent-thread-v1",
+    )
 
 def extract_text(content) -> str:
     if isinstance(content, str):
@@ -65,28 +94,77 @@ def extract_text(content) -> str:
 
     return ""
 
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(
+        PROJECT_ROOT / "app" / "web" / "index.html"
+    )
 
+
+@app.get("/auth/config")
+async def auth_config():
+    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
+
+    if not url or not key:
+        raise HTTPException(
+            status_code=503,
+            detail="登录服务尚未配置。",
+        )
+
+    return {
+        "url": url,
+        "publishable_key": key,
+    }
 @app.get("/health")
 async def health():
     return {"status": "ok"}
 
-
 @app.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
-    if not request.message.strip():
+@limiter.limit("3/minute")
+async def chat(
+    request: Request,
+    payload: ChatRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    if not payload.message.strip():
         raise HTTPException(
             status_code=400,
             detail="问题不能为空。",
         )
 
-    thread_id = (
-        request.thread_id.strip()
-        if request.thread_id
-        else ""
-    ) or str(uuid4())
-
     try:
         settings = load_model_settings()
+        serializer = create_thread_serializer()
+
+        if payload.thread_id:
+            try:
+                signed_data = serializer.loads(
+                    payload.thread_id,
+                    max_age=7 * 24 * 60 * 60,
+                )
+
+                if not isinstance(signed_data, dict):
+                    raise BadSignature("invalid session")
+
+                thread_id = signed_data.get("thread_id")
+
+                if not isinstance(thread_id, str) or not thread_id:
+                    raise BadSignature("invalid thread id")
+
+                if signed_data.get("user_id") != user_id:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="该会话不属于当前用户，请开始新会话。",
+                    )
+
+            except (BadSignature, SignatureExpired) as exc:
+                raise HTTPException(
+                    status_code=401,
+                    detail="会话编号无效或已过期，请开始新会话。",
+                ) from exc
+        else:
+            thread_id = str(uuid4())
         model = create_chat_model(settings)
         prompt = load_prompt(
             name="career_assistant",
@@ -106,15 +184,16 @@ async def chat(request: ChatRequest):
                     "messages": [
                         {
                             "role": "user",
-                            "content": request.message,
+                            "content": payload.message,
                         }
                     ]
                 },
-                config={
-                    "configurable": {
-                        "thread_id": thread_id,
-                    }
-                },
+                    config={
+                        "configurable": {
+                            "thread_id": thread_id,
+                        },
+                        "recursion_limit": 8,
+                    },
             )
 
         messages = result.get("messages", [])
@@ -131,7 +210,10 @@ async def chat(request: ChatRequest):
             )
 
         return ChatResponse(
-            thread_id=thread_id,
+            thread_id=serializer.dumps({
+                "thread_id": thread_id,
+                "user_id": user_id,
+            }),
             answer=answer,
         )
 
