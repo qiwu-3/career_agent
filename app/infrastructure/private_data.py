@@ -66,9 +66,22 @@ async def download_private_data() -> None:
             )
 
             if response.status_code != 200:
+                try:
+                    details = response.json()
+                except ValueError:
+                    details = {}
+
+                message = (
+                    details.get("message") or details.get("error")
+                    if isinstance(details, dict)
+                    else None
+                )
+                message = str(message or "服务未返回错误详情")
+                message = message.replace(secret, "[REDACTED]")[:300]
+
                 raise RuntimeError(
                     "读取云端课程列表失败，"
-                    f"HTTP {response.status_code}。"
+                    f"HTTP {response.status_code}：{message}"
                 )
 
             items = response.json()
