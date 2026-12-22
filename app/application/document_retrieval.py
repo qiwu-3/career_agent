@@ -11,6 +11,10 @@ from langchain_core.vectorstores import InMemoryVectorStore
 from app.domain.documents import DocumentChunk
 from app.application.retrieval_ranking import CandidateRanker
 from app.application.document_reranking import LLMReranker
+from app.infrastructure.rag_cache import (
+    persist_index,
+    restore_index,
+)
 
 class DocumentRetrievalService:
     """对已切分文档建立内存向量索引并检索。"""
@@ -160,6 +164,9 @@ class DocumentRetrievalService:
         cache_dir.mkdir(parents=True, exist_ok=True)
         index_path = cache_dir / f"{cache_key}.json"
 
+        if not index_path.is_file():
+            restore_index(index_path)
+
         if index_path.is_file():
             try:
                 loaded_store = InMemoryVectorStore.load(
@@ -193,5 +200,7 @@ class DocumentRetrievalService:
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
+
+        persist_index(index_path)
 
         return "built"
