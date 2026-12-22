@@ -50,7 +50,6 @@ async def download_private_data() -> None:
     async with httpx.AsyncClient(
         headers={
             "apikey": secret,
-            "Authorization": f"Bearer {secret}",
         },
         timeout=httpx.Timeout(120.0, connect=15.0),
     ) as client:
