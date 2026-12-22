@@ -271,7 +271,12 @@
 
             threadId = result.thread_id;
             addMessage("assistant", result.answer);
-            chatStatus.textContent = "";
+
+            const remaining = Number(result.remaining_count);
+
+            chatStatus.textContent = Number.isFinite(remaining)
+            ? `今日剩余 ${remaining} 次提问。`
+            : "";
         } catch (error) {
             if (version === conversationVersion) {
             chatStatus.textContent = error.message;

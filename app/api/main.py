@@ -25,7 +25,10 @@ from app.infrastructure.model_client import (
 from app.infrastructure.private_data import download_private_data
 from app.prompts.loader import load_prompt
 from app.api.auth import get_current_user_id
-from app.api.quota import consume_chat_quota
+from app.api.quota import (
+    DAILY_CHAT_LIMIT,
+    consume_chat_quota,
+)
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -45,6 +48,8 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     thread_id: str
     answer: str
+    used_count: int
+    remaining_count: int
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -140,7 +145,7 @@ async def chat(
     try:
         settings = load_model_settings()
         serializer = create_thread_serializer()
-        await consume_chat_quota(user_id)
+        used_count = await consume_chat_quota(user_id)
 
         if payload.thread_id:
             try:
@@ -220,6 +225,11 @@ async def chat(
                 "user_id": user_id,
             }),
             answer=answer,
+            used_count=used_count,
+            remaining_count=max(
+                0,
+                DAILY_CHAT_LIMIT - used_count,
+            ),
         )
 
     except HTTPException:
