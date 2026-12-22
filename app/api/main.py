@@ -180,7 +180,7 @@ async def chat(
         model = create_chat_model(settings)
         prompt = load_prompt(
             name="career_assistant",
-            version="1.0",
+            version="2.0",
         )
 
         async with open_tools("local") as tools:

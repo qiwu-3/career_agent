@@ -49,7 +49,7 @@ async def run_chat(checkpointer, tools, tool_mode: str):
     try:
         prompt = load_prompt(
             name="career_assistant",
-            version="1.0",
+            version="2.0",
         )
     except (ValueError, RuntimeError) as exc:
         print(f"提示词加载失败：{exc}")

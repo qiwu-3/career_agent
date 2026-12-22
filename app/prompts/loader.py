@@ -7,6 +7,7 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 # 显式登记可使用的模板及版本。
 PROMPT_REGISTRY = {
     ("career_assistant", "1.0"): "career_assistant_v1.txt",
+    ("career_assistant", "2.0"): "career_assistant_v2.txt",
 }
 
 
@@ -21,7 +22,7 @@ class PromptTemplate:
 
 def load_prompt(
     name: str = "career_assistant",
-    version: str = "1.0",
+    version: str = "2.0",
 ) -> PromptTemplate:
     """加载已登记的提示词模板。"""
 
