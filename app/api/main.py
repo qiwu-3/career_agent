@@ -41,7 +41,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=12000)
+    message: str = Field(min_length=1, max_length=2000)
     thread_id: str | None = Field(default=None, max_length=512)
 
 
@@ -136,7 +136,9 @@ async def chat(
     payload: ChatRequest,
     user_id: str = Depends(get_current_user_id),
 ):
-    if not payload.message.strip():
+    message = payload.message.strip()
+
+    if not message:
         raise HTTPException(
             status_code=400,
             detail="问题不能为空。",
@@ -194,7 +196,7 @@ async def chat(
                     "messages": [
                         {
                             "role": "user",
-                            "content": payload.message,
+                            "content": message,
                         }
                     ]
                 },
