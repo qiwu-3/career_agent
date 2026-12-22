@@ -51,6 +51,7 @@ async def lifespan(app: FastAPI):
     await download_private_data()
 
     runtime_dir = PROJECT_ROOT / "runtime"
+    runtime_dir.mkdir(parents=True, exist_ok=True)
 
     database_path = runtime_dir / "checkpoints.sqlite"
 
