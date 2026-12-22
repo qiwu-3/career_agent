@@ -25,6 +25,7 @@ from app.infrastructure.model_client import (
 from app.infrastructure.private_data import download_private_data
 from app.prompts.loader import load_prompt
 from app.api.auth import get_current_user_id
+from app.api.quota import consume_chat_quota
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -139,6 +140,7 @@ async def chat(
     try:
         settings = load_model_settings()
         serializer = create_thread_serializer()
+        await consume_chat_quota(user_id)
 
         if payload.thread_id:
             try:
