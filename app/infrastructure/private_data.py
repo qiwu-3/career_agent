@@ -39,9 +39,13 @@ async def download_private_data() -> None:
 
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     secret = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    auth_token = os.getenv(
+        "SUPABASE_STORAGE_AUTH_TOKEN",
+        "",
+    ).strip()
     bucket = os.getenv("SUPABASE_STORAGE_BUCKET", "").strip()
 
-    if not url or not secret or not bucket:
+    if not url or not secret or not auth_token or not bucket:
         raise RuntimeError("私有数据下载配置不完整。")
 
     storage_url = f"{url}/storage/v1"
@@ -50,6 +54,7 @@ async def download_private_data() -> None:
     async with httpx.AsyncClient(
         headers={
             "apikey": secret,
+            "Authorization": f"Bearer {auth_token}",
         },
         timeout=httpx.Timeout(120.0, connect=15.0),
     ) as client:
