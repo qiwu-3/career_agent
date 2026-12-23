@@ -151,6 +151,68 @@
     .service-notice ul {
       padding-left: 20px;
     }
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .conversation-sidebar {
+      min-width: 0;
+      padding-right: 16px;
+      border-right: 1px solid #e2e8f0;
+    }
+
+    .conversation-sidebar h2 {
+      margin: 20px 0 8px;
+      font-size: 16px;
+    }
+
+    #conversation-status {
+      min-height: 20px;
+      color: #64748b;
+      font-size: 13px;
+    }
+
+    .conversation-item {
+      display: block;
+      width: 100%;
+      margin: 6px 0;
+      padding: 9px;
+      background: white;
+      color: #172033;
+      border: 1px solid #dbe3ee;
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.4;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .conversation-item:hover,
+    .conversation-item.active {
+      background: #dbeafe;
+      border-color: #93c5fd;
+    }
+
+    .chat-panel {
+      min-width: 0;
+    }
+
+    @media (max-width: 760px) {
+      .chat-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .conversation-sidebar {
+        padding-right: 0;
+        padding-bottom: 16px;
+        border-right: 0;
+        border-bottom: 1px solid #e2e8f0;
+      }
+    }
   </style>
 </head>
 <body>
@@ -244,9 +306,22 @@
     </button>
 
     <section id="chat-section" hidden>
-    <button id="new-chat-button" type="button">开始新对话</button>
+      <div class="chat-layout">
+        <aside class="conversation-sidebar">
+          <button id="new-chat-button" type="button">
+            开始新对话
+          </button>
 
-    <div id="messages" role="log" aria-live="polite"></div>
+          <h2>历史对话</h2>
+          <p id="conversation-status" role="status"></p>
+          <div id="conversation-list"></div>
+          <button id="load-more-button" type="button" hidden>
+            加载更多
+          </button>
+        </aside>
+
+        <div class="chat-panel">
+          <div id="messages" role="log" aria-live="polite"></div>
 
     <form id="chat-form">
         <label for="question">你的问题</label>
@@ -260,7 +335,9 @@
         <button id="send-button" type="submit">发送</button>
     </form>
 
-    <p id="chat-status" role="status"></p>
+          <p id="chat-status" role="status"></p>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -279,12 +356,194 @@
     const newChatButton = document.getElementById("new-chat-button");
     const messagesEl = document.getElementById("messages");
     const chatStatus = document.getElementById("chat-status");
+    const conversationList =
+      document.getElementById("conversation-list");
+    const conversationStatus =
+      document.getElementById("conversation-status");
+    const loadMoreButton =
+      document.getElementById("load-more-button");
+
+    let conversationOffset = 0;
+    let conversationsHaveMore = false;
+    let loadingConversations = false;
 
     let threadId = null;
     let currentUserId = null;
     let conversationVersion = 0;
     let busy = false;
 
+    function formatConversationTime(value) {
+      const date = new Date(value);
+
+      if (Number.isNaN(date.getTime())) {
+        return "";
+      }
+
+      return date.toLocaleString("zh-CN", {
+        dateStyle: "short",
+        timeStyle: "short"
+      });
+    }
+
+    function renderConversationList(items, replace = false) {
+      if (replace) {
+        conversationList.replaceChildren();
+      }
+
+      items.forEach((conversation) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "conversation-item";
+        button.dataset.conversationId = conversation.id;
+        button.title = conversation.title;
+
+        const title = conversation.title || "新对话";
+        const time = formatConversationTime(conversation.updated_at);
+
+        button.textContent = time ? `${title}\n${time}` : title;
+        button.addEventListener("click", () => {
+          loadConversation(conversation.id, button);
+        });
+
+        conversationList.appendChild(button);
+      });
+    }
+
+    async function loadConversations(reset = false) {
+      if (loadingConversations || !currentUserId) return;
+
+      if (reset) {
+        conversationOffset = 0;
+        conversationsHaveMore = false;
+        conversationList.replaceChildren();
+      }
+
+      loadingConversations = true;
+      conversationStatus.textContent = "正在读取历史对话……";
+
+      try {
+        const { data, error } = await authClient.auth.getSession();
+        if (error) throw error;
+
+        if (
+          !data.session ||
+          data.session.user.id !== currentUserId
+        ) {
+          throw new Error("登录已失效，请重新登录。");
+        }
+
+        const response = await fetch(
+          `/conversations?limit=20&offset=${conversationOffset}`,
+          {
+            headers: {
+              "Authorization":
+                `Bearer ${data.session.access_token}`
+            }
+          }
+        );
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result?.detail === "string"
+              ? result.detail
+              : `历史会话读取失败，状态码：${response.status}`
+          );
+        }
+
+        renderConversationList(
+          Array.isArray(result?.items) ? result.items : [],
+          reset
+        );
+
+        conversationsHaveMore = result?.has_more === true;
+        conversationOffset = Number(result?.next_offset || 0);
+        loadMoreButton.hidden = !conversationsHaveMore;
+
+        conversationStatus.textContent =
+          conversationList.children.length === 0
+            ? "还没有历史对话。"
+            : "";
+      } catch (error) {
+        conversationStatus.textContent = error.message;
+      } finally {
+        loadingConversations = false;
+      }
+    }
+    async function loadConversation(
+      conversationId,
+      selectedButton
+    ) {
+      if (busy || !currentUserId) return;
+
+      chatStatus.textContent = "正在加载历史对话……";
+
+      try {
+        const { data, error } = await authClient.auth.getSession();
+        if (error) throw error;
+
+        if (
+          !data.session ||
+          data.session.user.id !== currentUserId
+        ) {
+          throw new Error("登录已失效，请重新登录。");
+        }
+
+        const response = await fetch(
+          `/conversations/${encodeURIComponent(conversationId)}`,
+          {
+            headers: {
+              "Authorization":
+                `Bearer ${data.session.access_token}`
+            }
+          }
+        );
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result?.detail === "string"
+              ? result.detail
+              : `历史消息读取失败，状态码：${response.status}`
+          );
+        }
+
+        const messages = Array.isArray(result?.messages)
+          ? result.messages
+          : [];
+
+        conversationVersion += 1;
+
+        if (typeof result?.thread_id !== "string") {
+          throw new Error("历史会话缺少有效的续聊凭证。");
+        }
+
+        threadId = result.thread_id;
+        messagesEl.replaceChildren();
+
+        messages.forEach((item) => {
+          if (
+            (item.role === "user" ||
+              item.role === "assistant") &&
+            typeof item.content === "string"
+          ) {
+            addMessage(item.role, item.content);
+          }
+        });
+
+        document
+          .querySelectorAll(".conversation-item.active")
+          .forEach((item) => item.classList.remove("active"));
+
+        selectedButton.classList.add("active");
+        chatStatus.textContent = "已加载历史对话，可以继续提问。";
+        questionInput.focus();
+      } catch (error) {
+        chatStatus.textContent = error.message;
+      }
+    }
     function resetConversation() {
         conversationVersion += 1;
         threadId = null;
@@ -378,6 +637,13 @@
         loginForm.hidden = loggedIn;
         logoutButton.hidden = !loggedIn;
         chatSection.hidden = !loggedIn;
+        if (loggedIn) {
+          loadConversations(true);
+        } else {
+          conversationList.replaceChildren();
+          conversationStatus.textContent = "";
+          loadMoreButton.hidden = true;
+        }
 
         statusEl.textContent = loggedIn
             ? `已登录：${session.user.email || "当前用户"}`
@@ -395,6 +661,10 @@
         resetConversation();
         questionInput.focus();
         });
+
+      loadMoreButton.addEventListener("click", () => {
+        loadConversations(false);
+      });
 
         chatForm.addEventListener("submit", async (event) => {
         event.preventDefault();

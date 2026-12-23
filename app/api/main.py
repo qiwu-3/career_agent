@@ -144,10 +144,19 @@ async def get_conversation(
     conversation_id: str,
     user_id: str = Depends(get_current_user_id),
 ):
-    return await get_conversation_messages(
+    result = await get_conversation_messages(
         user_id=user_id,
         conversation_id=conversation_id,
     )
+
+    serializer = create_thread_serializer()
+
+    result["thread_id"] = serializer.dumps({
+        "thread_id": conversation_id,
+        "user_id": user_id,
+    })
+
+    return result
 
 @app.post("/chat", response_model=ChatResponse)
 @limiter.limit("3/minute")
