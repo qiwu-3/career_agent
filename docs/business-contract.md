@@ -243,8 +243,11 @@
 
 公开服务仍需补充明确的隐私说明、数据保存期限和删除机制。
 
-Render当前使用本地SQLite会话检查点及本地RAG缓存；重新部署后不保证保留。数据库中的每日额度记录独立保存在Supabase中。
+网页后端配置CHECKPOINT_DATABASE_URL时，使用Supabase PostgreSQL保存会话检查点；未配置时使用本地SQLite。命令行入口仍使用本地SQLite。
 
+连续30天未更新的完整会话，由Supabase每日定时任务清理。清理范围包括检查点、消息数据及中间写入记录，不包括账号、额度、备份和外部服务商日志。
+
+论文索引可通过PERSIST_RAG_INDEX启用私有Storage备份和恢复；检索问题本身仍可能产生Embedding调用费用。
 ## 九、当前不提供的能力
 
 - 实时招聘网站搜索。
