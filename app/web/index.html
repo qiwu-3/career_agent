@@ -474,6 +474,10 @@
             chatStatus.textContent = Number.isFinite(remaining)
             ? `今日剩余 ${remaining} 次提问。`
             : "";
+            if (result.history_saved === false) {
+              chatStatus.textContent +=
+                " 本轮历史记录未确认保存成功，请先复制需要保留的内容；不要为保存记录重复发送问题。";
+            }
         } catch (error) {
             if (version === conversationVersion) {
             chatStatus.textContent = error.message;

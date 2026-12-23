@@ -29,6 +29,7 @@ from app.api.quota import (
     DAILY_CHAT_LIMIT,
     consume_chat_quota,
 )
+from app.api.conversations import save_chat_turn
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -50,6 +51,7 @@ class ChatResponse(BaseModel):
     answer: str
     used_count: int
     remaining_count: int
+    history_saved: bool
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -215,7 +217,14 @@ async def chat(
                 status_code=502,
                 detail="Agent 没有返回可显示的文字。",
             )
-
+        
+        history_saved = await save_chat_turn(
+            user_id=user_id,
+            conversation_id=thread_id,
+            message=message,
+            answer=answer,
+        )
+        
         return ChatResponse(
             thread_id=serializer.dumps({
                 "thread_id": thread_id,
@@ -227,6 +236,7 @@ async def chat(
                 0,
                 DAILY_CHAT_LIMIT - used_count,
             ),
+            history_saved=history_saved,
         )
 
     except HTTPException:
