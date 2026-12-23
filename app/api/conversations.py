@@ -137,3 +137,103 @@ async def list_conversations(
         "has_more": has_more,
         "next_offset": offset + limit if has_more else None,
     }
+
+async def get_conversation_messages(
+    user_id: str,
+    conversation_id: str,
+) -> dict:
+    """读取当前用户指定会话的全部消息。"""
+    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    token = os.getenv(
+        "SUPABASE_STORAGE_AUTH_TOKEN",
+        "",
+    ).strip()
+
+    if not url or not key or not token:
+        raise HTTPException(
+            status_code=503,
+            detail="历史会话服务尚未配置。",
+        )
+
+    headers = {
+        "apikey": key,
+        "Authorization": f"Bearer {token}",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            conversation_response = await client.get(
+                f"{url}/rest/v1/chat_conversations",
+                headers=headers,
+                params={
+                    "select": "id,title,created_at,updated_at",
+                    "id": f"eq.{conversation_id}",
+                    "user_id": f"eq.{user_id}",
+                    "limit": 1,
+                },
+            )
+
+            if conversation_response.status_code != 200:
+                raise HTTPException(
+                    status_code=503,
+                    detail="读取会话目录失败。",
+                )
+
+            conversations = conversation_response.json()
+
+            if not isinstance(conversations, list):
+                raise HTTPException(
+                    status_code=502,
+                    detail="会话目录返回格式异常。",
+                )
+
+            if not conversations:
+                raise HTTPException(
+                    status_code=404,
+                    detail="没有找到属于当前用户的会话。",
+                )
+
+            messages_response = await client.get(
+                f"{url}/rest/v1/chat_messages",
+                headers=headers,
+                params={
+                    "select": "id,role,content,created_at",
+                    "conversation_id": f"eq.{conversation_id}",
+                    "user_id": f"eq.{user_id}",
+                    "order": "id.asc",
+                },
+            )
+
+            if messages_response.status_code != 200:
+                raise HTTPException(
+                    status_code=503,
+                    detail="读取会话消息失败。",
+                )
+
+            messages = messages_response.json()
+
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="暂时无法读取历史会话，请稍后重试。",
+        ) from exc
+
+    if (
+        not isinstance(messages, list)
+        or any(
+            not isinstance(item, dict)
+            or item.get("role") not in {"user", "assistant"}
+            or not isinstance(item.get("content"), str)
+            for item in messages
+        )
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="会话消息返回格式异常。",
+        )
+
+    return {
+        "conversation": conversations[0],
+        "messages": messages,
+    }

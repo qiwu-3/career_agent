@@ -30,6 +30,7 @@ from app.api.quota import (
     consume_chat_quota,
 )
 from app.api.conversations import (
+    get_conversation_messages,
     list_conversations,
     save_chat_turn,
 )
@@ -136,6 +137,16 @@ async def get_conversations(
         user_id=user_id,
         limit=limit,
         offset=offset,
+    )
+
+@app.get("/conversations/{conversation_id}")
+async def get_conversation(
+    conversation_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
+    return await get_conversation_messages(
+        user_id=user_id,
+        conversation_id=conversation_id,
     )
 
 @app.post("/chat", response_model=ChatResponse)
