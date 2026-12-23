@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.agents.factory import build_career_agent
@@ -29,12 +29,14 @@ from app.api.quota import (
     DAILY_CHAT_LIMIT,
     consume_chat_quota,
 )
-from app.api.conversations import save_chat_turn
+from app.api.conversations import (
+    list_conversations,
+    save_chat_turn,
+)
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -123,6 +125,18 @@ async def auth_config():
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+@app.get("/conversations")
+async def get_conversations(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+):
+    return await list_conversations(
+        user_id=user_id,
+        limit=limit,
+        offset=offset,
+    )
 
 @app.post("/chat", response_model=ChatResponse)
 @limiter.limit("3/minute")
