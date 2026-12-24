@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>苏州大学职业问答助手</title>
+
   <style>
     body {
       margin: 0;
@@ -11,14 +12,19 @@
       color: #172033;
       font-family: system-ui, sans-serif;
     }
+
     main {
-      max-width: 620px;
-      margin: 60px auto;
+      max-width: 1100px;
+      margin: 40px auto;
       padding: 28px;
       background: white;
       border-radius: 16px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, .06);
     }
-    input, button {
+
+    input,
+    button,
+    textarea {
       box-sizing: border-box;
       width: 100%;
       padding: 12px;
@@ -27,48 +33,52 @@
       border: 1px solid #cbd5e1;
       border-radius: 8px;
     }
+
     button {
       background: #2563eb;
       color: white;
       cursor: pointer;
     }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
     button:disabled {
       opacity: .5;
       cursor: wait;
     }
-    #status {
+
+    textarea {
+      resize: vertical;
+    }
+
+    #status,
+    #chat-status,
+    #conversation-status {
       white-space: pre-wrap;
       line-height: 1.6;
     }
-    textarea {
-        box-sizing: border-box;
-        width: 100%;
-        margin-top: 12px;
-        padding: 12px;
-        font: inherit;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        resize: vertical;
-    }
+
     #messages {
-        margin: 20px 0;
+      min-height: 180px;
+      margin: 20px 0;
     }
+
     .message {
-        padding: 14px;
-        margin: 12px 0;
-        border-radius: 10px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        line-height: 1.7;
+      padding: 14px;
+      margin: 12px 0;
+      border-radius: 10px;
+      overflow-wrap: anywhere;
+      line-height: 1.7;
     }
+
     .message.user {
-        background: #eff6ff;
+      background: #eff6ff;
     }
+
     .message.assistant {
-        background: #f1f5f9;
-    }
-    .message {
-      white-space: normal;
+      background: #f1f5f9;
     }
 
     .message-body {
@@ -124,6 +134,7 @@
       border-left: 3px solid #94a3b8;
       color: #475569;
     }
+
     .service-notice {
       margin: 18px 0;
       padding: 14px;
@@ -151,10 +162,11 @@
     .service-notice ul {
       padding-left: 20px;
     }
+
     .chat-layout {
       display: grid;
-      grid-template-columns: 220px minmax(0, 1fr);
-      gap: 20px;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
       align-items: start;
     }
 
@@ -187,7 +199,7 @@
       font-size: 13px;
       line-height: 1.4;
       overflow: hidden;
-      white-space: nowrap;
+      white-space: pre-line;
       text-overflow: ellipsis;
     }
 
@@ -202,6 +214,11 @@
     }
 
     @media (max-width: 760px) {
+      main {
+        margin: 16px;
+        padding: 18px;
+      }
+
       .chat-layout {
         grid-template-columns: 1fr;
       }
@@ -215,10 +232,12 @@
     }
   </style>
 </head>
+
 <body>
   <main>
     <h1>苏州大学职业问答助手</h1>
     <p>了解历史岗位要求，核对培养方案中的课程与技能依据。</p>
+
     <aside class="service-notice" aria-label="使用说明">
       <p>
         本助手提供历史岗位信息与培养方案对照，
@@ -250,41 +269,39 @@
       <details>
         <summary>隐私与对话保存</summary>
         <ul>
-          <li>邮箱登录和身份验证由Supabase处理。</li>
+          <li>邮箱登录和身份验证由 Supabase 处理。</li>
           <li>
             为生成回答，你的问题、必要的历史上下文及查询证据，
-            可能发送给Moonshot聊天模型服务。
+            可能发送给 Moonshot 聊天模型服务。
           </li>
           <li>
             使用论文检索时，检索问题和相关文档内容
-            可能发送给阿里云Embedding服务。
+            可能发送给阿里云 Embedding 服务。
           </li>
           <li>
-            对话检查点保存在后端数据库，用于连续对话。
-            连续30天未更新的会话，由每日定时任务清理，
-            因此不会在满30天的瞬间立即删除。
-          </li>
-          <li>
-            此清理范围仅包括本项目数据库中的会话检查点、
-            消息数据及中间写入记录，不包括邮箱账号、额度记录、
-            数据库备份或外部服务商日志。当前未提供自助删除入口。
+            已完成的问答会保存到后端历史会话中，
+            用于之后查看和继续对话。
           </li>
           <li>
             “开始新对话”、刷新页面或退出登录，
             不等于删除后端已保存的对话记录。
           </li>
           <li>
-            请勿提交密码、API密钥、身份证号、
+            当前未提供自助删除历史对话入口。
+          </li>
+          <li>
+            请勿提交密码、API 密钥、身份证号、
             联系方式等非必要敏感信息。
           </li>
         </ul>
       </details>
 
       <p>
-        当前每账号每天最多3次提问，按北京时间计算；
+        当前每个账号每天最多 3 次提问，按北京时间计算；
         已扣减额度的请求即使处理失败，也可能占用一次。
       </p>
     </aside>
+
     <p id="status" role="status">正在加载登录服务……</p>
 
     <form id="login-form" hidden>
@@ -315,6 +332,7 @@
           <h2>历史对话</h2>
           <p id="conversation-status" role="status"></p>
           <div id="conversation-list"></div>
+
           <button id="load-more-button" type="button" hidden>
             加载更多
           </button>
@@ -323,17 +341,19 @@
         <div class="chat-panel">
           <div id="messages" role="log" aria-live="polite"></div>
 
-    <form id="chat-form">
-        <label for="question">你的问题</label>
-        <textarea
-        id="question"
-        rows="4"
-        maxlength="2000"
-        placeholder="例如：大模型开发岗位在历史样本中提到了哪些技能？"
-        required
-        ></textarea>
-        <button id="send-button" type="submit">发送</button>
-    </form>
+          <form id="chat-form">
+            <label for="question">你的问题</label>
+            <textarea
+              id="question"
+              rows="4"
+              maxlength="2000"
+              placeholder="例如：大模型开发岗位在历史样本中提到了哪些技能？"
+              required
+            ></textarea>
+            <button id="send-button" type="submit">
+              发送
+            </button>
+          </form>
 
           <p id="chat-status" role="status"></p>
         </div>
@@ -343,7 +363,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/marked@18.4.4/lib/marked.umd.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"></script>
+
   <script>
     const statusEl = document.getElementById("status");
     const loginForm = document.getElementById("login-form");
@@ -363,14 +384,14 @@
     const loadMoreButton =
       document.getElementById("load-more-button");
 
-    let conversationOffset = 0;
-    let conversationsHaveMore = false;
-    let loadingConversations = false;
-
+    let authClient = null;
     let threadId = null;
     let currentUserId = null;
     let conversationVersion = 0;
     let busy = false;
+
+    let conversationOffset = 0;
+    let loadingConversations = false;
 
     function formatConversationTime(value) {
       const date = new Date(value);
@@ -385,174 +406,19 @@
       });
     }
 
-    function renderConversationList(items, replace = false) {
-      if (replace) {
-        conversationList.replaceChildren();
-      }
-
-      items.forEach((conversation) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "conversation-item";
-        button.dataset.conversationId = conversation.id;
-        button.title = conversation.title;
-
-        const title = conversation.title || "新对话";
-        const time = formatConversationTime(conversation.updated_at);
-
-        button.textContent = time ? `${title}\n${time}` : title;
-        button.addEventListener("click", () => {
-          loadConversation(conversation.id, button);
-        });
-
-        conversationList.appendChild(button);
-      });
-    }
-
-    async function loadConversations(reset = false) {
-      if (loadingConversations || !currentUserId) return;
-
-      if (reset) {
-        conversationOffset = 0;
-        conversationsHaveMore = false;
-        conversationList.replaceChildren();
-      }
-
-      loadingConversations = true;
-      conversationStatus.textContent = "正在读取历史对话……";
-
-      try {
-        const { data, error } = await authClient.auth.getSession();
-        if (error) throw error;
-
-        if (
-          !data.session ||
-          data.session.user.id !== currentUserId
-        ) {
-          throw new Error("登录已失效，请重新登录。");
-        }
-
-        const response = await fetch(
-          `/conversations?limit=20&offset=${conversationOffset}`,
-          {
-            headers: {
-              "Authorization":
-                `Bearer ${data.session.access_token}`
-            }
-          }
-        );
-
-        const result = await response.json().catch(() => null);
-
-        if (!response.ok) {
-          throw new Error(
-            typeof result?.detail === "string"
-              ? result.detail
-              : `历史会话读取失败，状态码：${response.status}`
-          );
-        }
-
-        renderConversationList(
-          Array.isArray(result?.items) ? result.items : [],
-          reset
-        );
-
-        conversationsHaveMore = result?.has_more === true;
-        conversationOffset = Number(result?.next_offset || 0);
-        loadMoreButton.hidden = !conversationsHaveMore;
-
-        conversationStatus.textContent =
-          conversationList.children.length === 0
-            ? "还没有历史对话。"
-            : "";
-      } catch (error) {
-        conversationStatus.textContent = error.message;
-      } finally {
-        loadingConversations = false;
-      }
-    }
-    async function loadConversation(
-      conversationId,
-      selectedButton
-    ) {
-      if (busy || !currentUserId) return;
-
-      chatStatus.textContent = "正在加载历史对话……";
-
-      try {
-        const { data, error } = await authClient.auth.getSession();
-        if (error) throw error;
-
-        if (
-          !data.session ||
-          data.session.user.id !== currentUserId
-        ) {
-          throw new Error("登录已失效，请重新登录。");
-        }
-
-        const response = await fetch(
-          `/conversations/${encodeURIComponent(conversationId)}`,
-          {
-            headers: {
-              "Authorization":
-                `Bearer ${data.session.access_token}`
-            }
-          }
-        );
-
-        const result = await response.json().catch(() => null);
-
-        if (!response.ok) {
-          throw new Error(
-            typeof result?.detail === "string"
-              ? result.detail
-              : `历史消息读取失败，状态码：${response.status}`
-          );
-        }
-
-        const messages = Array.isArray(result?.messages)
-          ? result.messages
-          : [];
-
-        conversationVersion += 1;
-
-        if (typeof result?.thread_id !== "string") {
-          throw new Error("历史会话缺少有效的续聊凭证。");
-        }
-
-        threadId = result.thread_id;
-        messagesEl.replaceChildren();
-
-        messages.forEach((item) => {
-          if (
-            (item.role === "user" ||
-              item.role === "assistant") &&
-            typeof item.content === "string"
-          ) {
-            addMessage(item.role, item.content);
-          }
-        });
-
-        document
-          .querySelectorAll(".conversation-item.active")
-          .forEach((item) => item.classList.remove("active"));
-
-        selectedButton.classList.add("active");
-        chatStatus.textContent = "已加载历史对话，可以继续提问。";
-        questionInput.focus();
-      } catch (error) {
-        chatStatus.textContent = error.message;
-      }
-    }
     function resetConversation() {
-        conversationVersion += 1;
-        threadId = null;
-        busy = false;
-        messagesEl.replaceChildren();
-        questionInput.value = "";
-        chatStatus.textContent = "";
-        sendButton.disabled = false;
-        newChatButton.disabled = false;
+      conversationVersion += 1;
+      threadId = null;
+      busy = false;
+      messagesEl.replaceChildren();
+      questionInput.value = "";
+      chatStatus.textContent = "";
+      sendButton.disabled = false;
+      newChatButton.disabled = false;
+
+      document
+        .querySelectorAll(".conversation-item.active")
+        .forEach((item) => item.classList.remove("active"));
     }
 
     function addMessage(role, text) {
@@ -610,6 +476,185 @@
       element.scrollIntoView({ block: "nearest" });
     }
 
+    function renderConversationList(items, replace = false) {
+      if (replace) {
+        conversationList.replaceChildren();
+      }
+
+      items.forEach((conversation) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "conversation-item";
+        button.dataset.conversationId = conversation.id;
+        button.title = conversation.title || "新对话";
+
+        const title = conversation.title || "新对话";
+        const time = formatConversationTime(conversation.updated_at);
+
+        button.textContent = time
+          ? `${title}\n${time}`
+          : title;
+
+        button.addEventListener("click", () => {
+          loadConversation(conversation.id, button);
+        });
+
+        conversationList.appendChild(button);
+      });
+    }
+
+    async function loadConversations(reset = false) {
+      if (
+        loadingConversations ||
+        !currentUserId ||
+        !authClient
+      ) {
+        return;
+      }
+
+      if (reset) {
+        conversationOffset = 0;
+        conversationList.replaceChildren();
+      }
+
+      loadingConversations = true;
+      conversationStatus.textContent = "正在读取历史对话……";
+
+      try {
+        const { data, error } =
+          await authClient.auth.getSession();
+
+        if (error) {
+          throw error;
+        }
+
+        if (
+          !data.session ||
+          data.session.user.id !== currentUserId
+        ) {
+          throw new Error("登录已失效，请重新登录。");
+        }
+
+        const response = await fetch(
+          `/conversations?limit=20&offset=${conversationOffset}`,
+          {
+            headers: {
+              "Authorization":
+                `Bearer ${data.session.access_token}`
+            }
+          }
+        );
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result?.detail === "string"
+              ? result.detail
+              : `历史会话读取失败，状态码：${response.status}`
+          );
+        }
+
+        const items = Array.isArray(result?.items)
+          ? result.items
+          : [];
+
+        renderConversationList(items, reset);
+        loadMoreButton.hidden = result?.has_more !== true;
+        conversationOffset =
+          Number(result?.next_offset || 0);
+
+        conversationStatus.textContent =
+          conversationList.children.length === 0
+            ? "还没有历史对话。"
+            : "";
+      } catch (error) {
+        conversationStatus.textContent = error.message;
+      } finally {
+        loadingConversations = false;
+      }
+    }
+
+    async function loadConversation(
+      conversationId,
+      selectedButton
+    ) {
+      if (busy || !currentUserId || !authClient) {
+        return;
+      }
+
+      chatStatus.textContent = "正在加载历史对话……";
+
+      try {
+        const { data, error } =
+          await authClient.auth.getSession();
+
+        if (error) {
+          throw error;
+        }
+
+        if (
+          !data.session ||
+          data.session.user.id !== currentUserId
+        ) {
+          throw new Error("登录已失效，请重新登录。");
+        }
+
+        const response = await fetch(
+          `/conversations/${encodeURIComponent(conversationId)}`,
+          {
+            headers: {
+              "Authorization":
+                `Bearer ${data.session.access_token}`
+            }
+          }
+        );
+
+        const result = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result?.detail === "string"
+              ? result.detail
+              : `历史消息读取失败，状态码：${response.status}`
+          );
+        }
+
+        if (typeof result?.thread_id !== "string") {
+          throw new Error("历史会话缺少有效的续聊凭证。");
+        }
+
+        const messages = Array.isArray(result?.messages)
+          ? result.messages
+          : [];
+
+        conversationVersion += 1;
+        threadId = result.thread_id;
+        messagesEl.replaceChildren();
+
+        messages.forEach((item) => {
+          if (
+            (item.role === "user" ||
+              item.role === "assistant") &&
+            typeof item.content === "string"
+          ) {
+            addMessage(item.role, item.content);
+          }
+        });
+
+        document
+          .querySelectorAll(".conversation-item.active")
+          .forEach((item) => item.classList.remove("active"));
+
+        selectedButton.classList.add("active");
+        chatStatus.textContent =
+          "已加载历史对话，可以继续提问。";
+        questionInput.focus();
+      } catch (error) {
+        chatStatus.textContent = error.message;
+      }
+    }
+
     async function initialize() {
       const response = await fetch("/auth/config");
 
@@ -619,17 +664,17 @@
 
       const config = await response.json();
 
-      const authClient = window.supabase.createClient(
+      authClient = window.supabase.createClient(
         config.url,
         config.publishable_key
       );
 
-    function showSession(session) {
+      function showSession(session) {
         const nextUserId = session?.user?.id || null;
 
         if (nextUserId !== currentUserId) {
-            resetConversation();
-            currentUserId = nextUserId;
+          resetConversation();
+          currentUserId = nextUserId;
         }
 
         const loggedIn = Boolean(session);
@@ -637,40 +682,58 @@
         loginForm.hidden = loggedIn;
         logoutButton.hidden = !loggedIn;
         chatSection.hidden = !loggedIn;
+
+        statusEl.textContent = loggedIn
+          ? `已登录：${session.user.email || "当前用户"}`
+          : "登录后即可使用助手。首次使用也可直接输入邮箱。";
+
         if (loggedIn) {
-          loadConversations(true);
+          const expectedUserId = nextUserId;
+
+          setTimeout(() => {
+            if (currentUserId === expectedUserId) {
+              loadConversations(true);
+            }
+          }, 0);
         } else {
           conversationList.replaceChildren();
           conversationStatus.textContent = "";
           loadMoreButton.hidden = true;
         }
+      }
 
-        statusEl.textContent = loggedIn
-            ? `已登录：${session.user.email || "当前用户"}`
-            : "登录后即可使用助手。首次使用也可直接输入邮箱。";
+      authClient.auth.onAuthStateChange(
+        (_event, session) => {
+          showSession(session);
         }
+      );
 
-      authClient.auth.onAuthStateChange((_event, session) => {
-        showSession(session);
-      });
+      const { data, error } =
+        await authClient.auth.getSession();
 
-      const { data, error } = await authClient.auth.getSession();
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
+
       showSession(data.session);
+
       newChatButton.addEventListener("click", () => {
         resetConversation();
         questionInput.focus();
-        });
+      });
 
       loadMoreButton.addEventListener("click", () => {
         loadConversations(false);
       });
 
-        chatForm.addEventListener("submit", async (event) => {
+      chatForm.addEventListener("submit", async (event) => {
         event.preventDefault();
 
         const message = questionInput.value.trim();
-        if (!message || busy || !currentUserId) return;
+
+        if (!message || busy || !currentUserId) {
+          return;
+        }
 
         const version = conversationVersion;
         const submittingUserId = currentUserId;
@@ -681,121 +744,150 @@
         chatStatus.textContent = "正在处理，请稍候……";
 
         try {
-            const { data, error } = await authClient.auth.getSession();
-            if (error) throw error;
+          const { data, error } =
+            await authClient.auth.getSession();
 
-            if (
+          if (error) {
+            throw error;
+          }
+
+          if (
             version !== conversationVersion ||
             submittingUserId !== currentUserId
-            ) {
+          ) {
             return;
-            }
+          }
 
-            if (
+          if (
             !data.session ||
             data.session.user.id !== submittingUserId
-            ) {
+          ) {
             throw new Error("登录已失效，请重新登录。");
-            }
+          }
 
-            addMessage("user", message);
-            questionInput.value = "";
+          addMessage("user", message);
+          questionInput.value = "";
 
-            const response = await fetch("/chat", {
+          const response = await fetch("/chat", {
             method: "POST",
             headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${data.session.access_token}`
+              "Content-Type": "application/json",
+              "Authorization":
+                `Bearer ${data.session.access_token}`
             },
             body: JSON.stringify({
-                message,
-                thread_id: threadId
+              message,
+              thread_id: threadId
             })
-            });
+          });
 
-            const result = await response.json().catch(() => null);
+          const result = await response.json().catch(
+            () => null
+          );
 
-            if (!response.ok) {
+          if (!response.ok) {
             const detail =
-                typeof result?.detail === "string" ? result.detail : null;
+              typeof result?.detail === "string"
+                ? result.detail
+                : null;
 
             throw new Error(
-                detail ||
-                (response.status === 429
-                ? "请求过于频繁，请稍后再试。"
-                : `请求失败，状态码：${response.status}`)
+              detail ||
+              (
+                response.status === 429
+                  ? "请求过于频繁，请稍后再试。"
+                  : `请求失败，状态码：${response.status}`
+              )
             );
-            }
+          }
 
-            if (version !== conversationVersion) return;
+          if (version !== conversationVersion) {
+            return;
+          }
 
-            if (
+          if (
             typeof result?.answer !== "string" ||
             typeof result?.thread_id !== "string"
-            ) {
+          ) {
             throw new Error("服务返回格式异常，请稍后再试。");
-            }
+          }
 
-            threadId = result.thread_id;
-            addMessage("assistant", result.answer);
+          threadId = result.thread_id;
+          addMessage("assistant", result.answer);
 
-            const remaining = Number(result.remaining_count);
+          const remaining = Number(
+            result.remaining_count
+          );
 
-            chatStatus.textContent = Number.isFinite(remaining)
+          chatStatus.textContent = Number.isFinite(remaining)
             ? `今日剩余 ${remaining} 次提问。`
             : "";
-            if (result.history_saved === false) {
-              chatStatus.textContent +=
-                " 本轮历史记录未确认保存成功，请先复制需要保留的内容；不要为保存记录重复发送问题。";
-            }
+
+          if (result.history_saved === false) {
+            chatStatus.textContent +=
+              " 本轮历史记录未确认保存成功，请先复制需要保留的内容；不要为保存记录重复发送问题。";
+          }
+
+          if (result.history_saved === true) {
+            void loadConversations(true);
+          }
         } catch (error) {
-            if (version === conversationVersion) {
+          if (version === conversationVersion) {
             chatStatus.textContent = error.message;
-            }
+          }
         } finally {
-            if (version === conversationVersion) {
+          if (version === conversationVersion) {
             busy = false;
             sendButton.disabled = false;
             newChatButton.disabled = false;
-            }
+          }
         }
-        });
-    loginForm.addEventListener("submit", async (event) => {
+      });
+
+      loginForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         loginButton.disabled = true;
 
         try {
-          const email = document.getElementById("email").value.trim();
+          const email =
+            document.getElementById("email").value.trim();
 
-          const { error } = await authClient.auth.signInWithOtp({
-            email,
-            options: {
-              emailRedirectTo: window.location.origin + "/"
-            }
-          });
+          const { error } =
+            await authClient.auth.signInWithOtp({
+              email,
+              options: {
+                emailRedirectTo: window.location.origin + "/"
+              }
+            });
 
-          if (error) throw error;
+          if (error) {
+            throw error;
+          }
 
           statusEl.textContent =
             "登录邮件已发送，请打开邮箱，点击邮件中的登录链接。";
         } catch (error) {
-          statusEl.textContent = "发送失败：" + error.message;
+          statusEl.textContent =
+            "发送失败：" + error.message;
         } finally {
           loginButton.disabled = false;
         }
       });
 
       logoutButton.addEventListener("click", async () => {
-        const { error } = await authClient.auth.signOut();
+        const { error } =
+          await authClient.auth.signOut();
 
         if (error) {
-          statusEl.textContent = "退出失败：" + error.message;
+          statusEl.textContent =
+            "退出失败：" + error.message;
         }
       });
     }
 
     initialize().catch((error) => {
-      statusEl.textContent = "登录服务加载失败：" + error.message;
+      statusEl.textContent =
+        "登录服务加载失败：" + error.message;
     });
   </script>
 </body>
