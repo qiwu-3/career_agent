@@ -88,12 +88,23 @@ loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!authClient) return;
 
+  const email = byId("email").value.trim();
+  try {
+    if (byId("remember-email").checked) {
+      localStorage.setItem("career-agent-login-email", email);
+    } else {
+      localStorage.removeItem("career-agent-login-email");
+    }
+  } catch {
+    // 浏览器禁用本地存储时，登录仍可继续。
+  }
+
   loginButton.disabled = true;
   statusEl.textContent = "正在发送登录邮件……";
 
   try {
     const { error } = await authClient.auth.signInWithOtp({
-      email: byId("email").value.trim(),
+      email,
       options: {
         emailRedirectTo: location.origin + "/"
       }

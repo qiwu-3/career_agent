@@ -72,6 +72,18 @@ summary { cursor: pointer; font-weight: 600; }
 
 #login-form { max-width: 460px; }
 #login-button { width: 100%; margin-top: 12px; }
+.remember-email-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: #475569;
+  font-size: 14px;
+}
+.remember-email-option input {
+  width: auto;
+  margin: 0;
+}
 #logout-button { margin-bottom: 8px; }
 
 .chat-layout {

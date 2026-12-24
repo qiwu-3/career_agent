@@ -4,6 +4,16 @@
 async function initialize() {
   resetModelSettings();
 
+  try {
+    const rememberedEmail = localStorage.getItem("career-agent-login-email");
+    if (rememberedEmail) {
+      byId("email").value = rememberedEmail;
+      byId("remember-email").checked = true;
+    }
+  } catch {
+    // 浏览器禁用本地存储时，仍可手动输入邮箱。
+  }
+
   void loadMarkdown().catch(() => {
     // 非必要组件加载失败时仍可使用纯文本聊天。
   });
@@ -30,7 +40,14 @@ async function initialize() {
 
   authClient = window.supabase.createClient(
     config.url,
-    config.publishable_key
+    config.publishable_key,
+    {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    }
   );
 
   authClient.auth.onAuthStateChange((_event, session) => {
