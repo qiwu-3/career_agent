@@ -333,7 +333,7 @@ DOWNLOAD_PRIVATE_DATA=true
 
 网页使用 Supabase 邮箱 Magic Link 登录。
 
-未登录用户不能调用 `/chat`。
+未登录用户不能调用 `/chat/stream`。网页通过该接口接收流式回答和工具执行状态。
 
 用户会话编号包含签名和用户身份，后端会检查：
 

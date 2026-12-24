@@ -22,14 +22,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.agents.factory import build_career_agent
 from app.agents.tool_registry import open_tools
-from app.infrastructure.model_client import (
-    create_chat_model,
-    load_model_settings,
-)
+from app.infrastructure.model_client import create_chat_model
 from app.infrastructure.private_data import download_private_data
 from app.infrastructure.checkpoints import open_checkpointer
 from app.prompts.loader import load_prompt
@@ -47,7 +45,11 @@ from app.api.conversations import (
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-
+from app.api.model_options import (
+    BYOK_PROMPT_NOTE,
+    ModelSource,
+    resolve_model_settings,
+)
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -58,13 +60,13 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     thread_id: str | None = Field(default=None, max_length=512)
 
-
-class ChatResponse(BaseModel):
-    thread_id: str
-    answer: str
-    used_count: int
-    remaining_count: int
-    history_saved: bool
+    model_source: ModelSource = "platform"
+    model_name: str = Field(
+        default="kimi-k3.1-pro",
+        min_length=1,
+        max_length=96,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+    )
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -79,6 +81,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="苏州大学本科应届毕业生职业问答助手",
     lifespan=lifespan,
+)
+app.mount(
+    "/static",
+    StaticFiles(directory=PROJECT_ROOT / "app" / "web" / "static"),
+    name="static",
 )
 app.state.limiter = limiter
 app.add_exception_handler(
@@ -135,21 +142,6 @@ def resolve_thread_id(serializer, signed_token, user_id):
         )
 
     return thread_id
-
-def extract_text(content) -> str:
-    if isinstance(content, str):
-        return content
-
-    if isinstance(content, list):
-        return "".join(
-            block["text"]
-            for block in content
-            if isinstance(block, dict)
-            and block.get("type") == "text"
-            and isinstance(block.get("text"), str)
-        )
-
-    return ""
 
 @app.get("/", include_in_schema=False)
 async def home():
@@ -208,130 +200,6 @@ async def get_conversation(
 
     return result
 
-@app.post("/chat", response_model=ChatResponse)
-@limiter.shared_limit("3/minute", scope="chat")
-async def chat(
-    request: Request,
-    payload: ChatRequest,
-    user_id: str = Depends(get_current_user_id),
-):
-    message = payload.message.strip()
-
-    if not message:
-        raise HTTPException(
-            status_code=400,
-            detail="问题不能为空。",
-        )
-
-    try:
-        settings = load_model_settings()
-        serializer = create_thread_serializer()
-
-        if payload.thread_id:
-            try:
-                signed_data = serializer.loads(
-                    payload.thread_id,
-                    max_age=7 * 24 * 60 * 60,
-                )
-
-                if not isinstance(signed_data, dict):
-                    raise BadSignature("invalid session")
-
-                thread_id = signed_data.get("thread_id")
-
-                if not isinstance(thread_id, str) or not thread_id:
-                    raise BadSignature("invalid thread id")
-
-                if signed_data.get("user_id") != user_id:
-                    raise HTTPException(
-                        status_code=403,
-                        detail="该会话不属于当前用户，请开始新会话。",
-                    )
-
-            except (BadSignature, SignatureExpired) as exc:
-                raise HTTPException(
-                    status_code=401,
-                    detail="会话编号无效或已过期，请开始新会话。",
-                ) from exc
-        else:
-            thread_id = str(uuid4())
-
-        used_count = await consume_chat_quota(user_id)
-
-        model = create_chat_model(settings)
-        prompt = load_prompt(
-            name="career_assistant",
-            version="2.0",
-        )
-
-        async with open_tools("local") as tools:
-            agent = build_career_agent(
-                model=model,
-                tools=tools,
-                checkpointer=app.state.checkpointer,
-                system_prompt=prompt.content,
-            )
-
-            result = await agent.ainvoke(
-                {
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": message,
-                        }
-                    ]
-                },
-                    config={
-                        "configurable": {
-                            "thread_id": thread_id,
-                        },
-                        "recursion_limit": 8,
-                    },
-            )
-
-        messages = result.get("messages", [])
-        answer = (
-            extract_text(messages[-1].content)
-            if messages
-            else ""
-        )
-
-        if not answer:
-            raise HTTPException(
-                status_code=502,
-                detail="Agent 没有返回可显示的文字。",
-            )
-        
-        history_saved = await save_chat_turn(
-            user_id=user_id,
-            conversation_id=thread_id,
-            message=message,
-            answer=answer,
-        )
-        
-        return ChatResponse(
-            thread_id=serializer.dumps({
-                "thread_id": thread_id,
-                "user_id": user_id,
-            }),
-            answer=answer,
-            used_count=used_count,
-            remaining_count=max(
-                0,
-                DAILY_CHAT_LIMIT - used_count,
-            ),
-            history_saved=history_saved,
-        )
-
-    except HTTPException:
-        raise
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Agent 处理失败：{type(exc).__name__}",
-        ) from exc
-
 @app.post("/chat/stream")
 @limiter.shared_limit("3/minute", scope="chat")
 async def chat_stream(
@@ -357,7 +225,11 @@ async def chat_stream(
             user_id,
         )
 
-        settings = load_model_settings()
+        settings = resolve_model_settings(
+            source=payload.model_source,
+            model_name=payload.model_name,
+            user_api_key=request.headers.get("X-Model-Api-Key"),
+        )
         model = create_chat_model(settings)
         prompt = load_prompt(
             name="career_assistant",
@@ -375,10 +247,15 @@ async def chat_stream(
             detail="聊天服务暂时不可用。",
         ) from None
 
-    used_count = await consume_chat_quota(user_id)
-    remaining_count = max(
-        0,
-        DAILY_CHAT_LIMIT - used_count,
+    used_count = (
+        await consume_chat_quota(user_id)
+        if payload.model_source == "platform"
+        else None
+    )
+    remaining_count = (
+        max(0, DAILY_CHAT_LIMIT - used_count)
+        if used_count is not None
+        else None
     )
 
     signed_thread_id = serializer.dumps({
@@ -396,6 +273,7 @@ async def chat_stream(
     async def generate():
         yield encode_event({
             "type": "session",
+            "model_source": payload.model_source,
             "thread_id": signed_thread_id,
             "used_count": used_count,
             "remaining_count": remaining_count,
@@ -405,11 +283,25 @@ async def chat_stream(
             # 限制这一轮处理时间，不代表每次都需要等待120秒。
             async with asyncio.timeout(120):
                 async with open_tools("local") as tools:
+                    selected_tools = [
+                        tool
+                        for tool in tools
+                        if (
+                            payload.model_source == "platform"
+                            or tool.name != "search_research_paper"
+                        )
+                    ]
+
+                    system_prompt = prompt.content
+
+                    if payload.model_source == "byok":
+                        system_prompt += BYOK_PROMPT_NOTE
+
                     agent = build_career_agent(
                         model=model,
-                        tools=tools,
+                        tools=selected_tools,
+                        system_prompt=system_prompt,
                         checkpointer=request.app.state.checkpointer,
-                        system_prompt=prompt.content,
                     )
 
                     config = {
@@ -445,6 +337,7 @@ async def chat_stream(
 
                             yield encode_event({
                                 "type": "done",
+                                "model_source": payload.model_source,
                                 "thread_id": signed_thread_id,
                                 "answer": event["answer"],
                                 "used_count": used_count,

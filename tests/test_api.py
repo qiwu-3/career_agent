@@ -63,7 +63,7 @@ class ApiTests(unittest.TestCase):
         # 不依赖真实模型配置或会话签名密钥。
         stack.enter_context(
             patch(
-                "app.api.main.load_model_settings",
+                "app.api.main.resolve_model_settings",
                 return_value=object(),
             )
         )
@@ -91,8 +91,15 @@ class ApiTests(unittest.TestCase):
         self.model = stack.enter_context(
             patch(
                 "app.api.main.create_chat_model",
+                return_value=object(),
+            )
+        )
+
+        self.agent = stack.enter_context(
+            patch(
+                "app.api.main.build_career_agent",
                 side_effect=AssertionError(
-                    "本组测试不应创建真实模型"
+                    "本组测试不应运行 Agent"
                 ),
             )
         )
@@ -109,7 +116,7 @@ class ApiTests(unittest.TestCase):
     def test_chat_requires_login(self):
         with TestClient(app) as client:
             response = client.post(
-                "/chat",
+                "/chat/stream",
                 json={"message": "你好"},
             )
 
@@ -122,7 +129,7 @@ class ApiTests(unittest.TestCase):
 
         with TestClient(app) as client:
             response = client.post(
-                "/chat",
+                "/chat/stream",
                 json={"message": "a" * 2001},
             )
 
@@ -139,7 +146,7 @@ class ApiTests(unittest.TestCase):
 
         with TestClient(app) as client:
             response = client.post(
-                "/chat",
+                "/chat/stream",
                 json={"message": "你好"},
             )
 
@@ -149,7 +156,7 @@ class ApiTests(unittest.TestCase):
             response.json()["detail"],
         )
         self.quota.assert_awaited_once_with(TEST_USER_ID)
-        self.model.assert_not_called()
+        self.agent.assert_not_called()
 
     def test_invalid_thread_does_not_consume_quota(self):
         app.dependency_overrides[
@@ -158,7 +165,7 @@ class ApiTests(unittest.TestCase):
 
         with TestClient(app) as client:
             response = client.post(
-                "/chat",
+                "/chat/stream",
                 json={
                     "message": "你好",
                     "thread_id": "invalid-session",
@@ -166,6 +173,17 @@ class ApiTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 401)
+        self.quota.assert_not_awaited()
+        self.model.assert_not_called()
+
+    def test_old_chat_endpoint_is_removed(self):
+        with TestClient(app) as client:
+            response = client.post(
+                "/chat",
+                json={"message": "你好"},
+            )
+
+        self.assertEqual(response.status_code, 404)
         self.quota.assert_not_awaited()
         self.model.assert_not_called()
 
