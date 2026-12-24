@@ -37,6 +37,7 @@ from app.api.quota import (
     consume_chat_quota,
 )
 from app.api.conversations import (
+    delete_conversation,
     get_conversation_messages,
     list_conversations,
     save_chat_turn,
@@ -199,6 +200,25 @@ async def get_conversation(
     })
 
     return result
+
+
+@app.delete("/conversations/{conversation_id}")
+async def delete_user_conversation(
+    conversation_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+):
+    deleted = await delete_conversation(
+        user_id=user_id,
+        conversation_id=str(conversation_id),
+    )
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="没有找到属于当前用户的会话。",
+        )
+
+    return {"deleted": True}
 
 @app.post("/chat/stream")
 @limiter.shared_limit("3/minute", scope="chat")

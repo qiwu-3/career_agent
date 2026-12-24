@@ -118,6 +118,27 @@ summary { cursor: pointer; font-weight: 600; }
   text-align: left;
 }
 
+.conversation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px;
+  margin: 7px 0;
+}
+
+.conversation-row .conversation-item { margin: 0; }
+
+.conversation-delete {
+  padding: 6px 9px;
+  background: white;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.conversation-delete:hover {
+  background: #fef2f2;
+}
+
 .conversation-item:hover, .conversation-item.active {
   background: #dbeafe;
   border-color: #93c5fd;

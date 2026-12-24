@@ -5,7 +5,7 @@ function displayHistory(items, replace) {
   if (replace) conversationList.replaceChildren();
 
   for (const item of items) {
-    if (Array.from(conversationList.children).some(
+    if (Array.from(conversationList.querySelectorAll(".conversation-item")).some(
       (button) => button.dataset.id === item.id
     )) continue;
 
@@ -14,6 +14,9 @@ function displayHistory(items, replace) {
     button.className = "conversation-item";
     button.dataset.id = item.id;
     button.disabled = busy;
+
+    const row = document.createElement("div");
+    row.className = "conversation-row";
 
     const title = document.createElement("span");
     title.className = "conversation-title";
@@ -32,10 +35,52 @@ function displayHistory(items, replace) {
 
     button.append(title, time);
     button.addEventListener("click", () => void openConversation(item.id));
-    conversationList.appendChild(button);
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "conversation-delete";
+    deleteButton.textContent = "删除";
+    deleteButton.setAttribute("aria-label", `删除对话：${title.textContent}`);
+    deleteButton.disabled = busy;
+    deleteButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void deleteConversationFromHistory(item.id, title.textContent);
+    });
+
+    row.append(button, deleteButton);
+    conversationList.appendChild(row);
   }
 
   highlightConversation();
+}
+
+async function deleteConversationFromHistory(id, title) {
+  if (busy || !currentUserId) return;
+  if (!window.confirm(`确定删除这条历史对话吗？\n\n${title}\n\n删除后无法恢复。`)) return;
+
+  const userId = currentUserId;
+  const loginVersion = authVersion;
+  const current = () => userId === currentUserId && loginVersion === authVersion;
+
+  conversationStatus.textContent = "正在删除历史对话……";
+
+  try {
+    const session = await getSession(userId);
+    if (!current()) return;
+
+    await readJson(await fetch(`/conversations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${session.access_token}` }
+    }));
+
+    if (!current()) return;
+
+    if (activeConversationId === id) resetConversation();
+    await loadHistory(true);
+    if (current()) chatStatus.textContent = "历史对话及续聊记录已删除。";
+  } catch (error) {
+    if (current()) conversationStatus.textContent = errorText(error);
+  }
 }
 
 async function loadHistory(reset = false) {

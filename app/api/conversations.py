@@ -10,6 +10,65 @@ from fastapi import HTTPException
 logger = logging.getLogger(__name__)
 
 
+async def delete_conversation(user_id: str, conversation_id: str) -> bool:
+    """删除当前用户的一条会话及其续聊检查点。"""
+    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    token = os.getenv("SUPABASE_STORAGE_AUTH_TOKEN", "").strip()
+
+    if not url or not key or not token:
+        raise HTTPException(
+            status_code=503,
+            detail="历史会话服务尚未配置。",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{url}/rest/v1/rpc/delete_chat_conversation",
+                headers={
+                    "apikey": key,
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "p_user_id": user_id,
+                    "p_conversation_id": conversation_id,
+                },
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="暂时无法删除历史对话，请稍后重试。",
+        ) from exc
+
+    if response.status_code != 200:
+        logger.error(
+            "删除历史会话失败：HTTP %s",
+            response.status_code,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="删除历史对话失败。",
+        )
+
+    try:
+        deleted = response.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="历史会话服务返回格式异常。",
+        ) from exc
+
+    if not isinstance(deleted, bool):
+        raise HTTPException(
+            status_code=502,
+            detail="历史会话服务返回格式异常。",
+        )
+
+    return deleted
+
+
 async def save_chat_turn(
     user_id: str,
     conversation_id: str,

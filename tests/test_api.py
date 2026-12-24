@@ -187,5 +187,21 @@ class ApiTests(unittest.TestCase):
         self.quota.assert_not_awaited()
         self.model.assert_not_called()
 
+    def test_delete_conversation_requires_login(self):
+        with TestClient(app) as client:
+            response = client.delete(
+                "/conversations/00000000-0000-4000-8000-000000000002"
+            )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_delete_conversation_rejects_invalid_id(self):
+        app.dependency_overrides[get_current_user_id] = fake_user_id
+
+        with TestClient(app) as client:
+            response = client.delete("/conversations/not-a-uuid")
+
+        self.assertEqual(response.status_code, 422)
+
 if __name__ == "__main__":
     unittest.main()
