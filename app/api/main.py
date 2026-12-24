@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from uuid import UUID
 
 from fastapi.responses import StreamingResponse
