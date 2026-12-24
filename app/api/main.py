@@ -1,4 +1,13 @@
 """职业问答助手的 HTTP API。"""
+import asyncio
+import json
+import logging
+
+from contextlib import aclosing
+from uuid import UUID
+
+from fastapi.responses import StreamingResponse
+from app.api.chat_stream import stream_agent_events
 import os
 from itsdangerous import (
     BadSignature,
@@ -8,7 +17,7 @@ from itsdangerous import (
 from dotenv import load_dotenv
 from fastapi.responses import FileResponse
 
-from contextlib import asynccontextmanager
+
 from pathlib import Path
 from uuid import uuid4
 
@@ -38,6 +47,7 @@ from app.api.conversations import (
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -85,6 +95,46 @@ def create_thread_serializer():
         secret,
         salt="career-agent-thread-v1",
     )
+
+def resolve_thread_id(serializer, signed_token, user_id):
+    """验证会话凭证，返回内部会话UUID。"""
+    if not signed_token:
+        return str(uuid4())
+
+    try:
+        data = serializer.loads(
+            signed_token,
+            max_age=7 * 24 * 60 * 60,
+        )
+
+        if not isinstance(data, dict):
+            raise ValueError("Invalid session")
+
+        thread_id = data.get("thread_id")
+
+        if not isinstance(thread_id, str):
+            raise ValueError("Invalid thread")
+
+        thread_id = str(UUID(thread_id))
+
+    except (
+        BadSignature,
+        SignatureExpired,
+        ValueError,
+        TypeError,
+    ) as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="会话编号无效或已过期，请重新打开历史会话。",
+        ) from exc
+
+    if data.get("user_id") != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="该会话不属于当前用户。",
+        )
+
+    return thread_id
 
 def extract_text(content) -> str:
     if isinstance(content, str):
@@ -159,7 +209,7 @@ async def get_conversation(
     return result
 
 @app.post("/chat", response_model=ChatResponse)
-@limiter.limit("3/minute")
+@limiter.shared_limit("3/minute", scope="chat")
 async def chat(
     request: Request,
     payload: ChatRequest,
@@ -281,3 +331,166 @@ async def chat(
             status_code=502,
             detail=f"Agent 处理失败：{type(exc).__name__}",
         ) from exc
+
+@app.post("/chat/stream")
+@limiter.shared_limit("3/minute", scope="chat")
+async def chat_stream(
+    request: Request,
+    payload: ChatRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    message = payload.message.strip()
+
+    if not message:
+        raise HTTPException(
+            status_code=400,
+            detail="问题不能为空。",
+        )
+
+    # 在发送流式响应前完成校验；
+    # 登录、会话、额度错误仍返回正常HTTP错误状态。
+    try:
+        serializer = create_thread_serializer()
+        thread_id = resolve_thread_id(
+            serializer,
+            payload.thread_id,
+            user_id,
+        )
+
+        settings = load_model_settings()
+        model = create_chat_model(settings)
+        prompt = load_prompt(
+            name="career_assistant",
+            version="2.0",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).error(
+            "流式聊天初始化失败：%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="聊天服务暂时不可用。",
+        ) from None
+
+    used_count = await consume_chat_quota(user_id)
+    remaining_count = max(
+        0,
+        DAILY_CHAT_LIMIT - used_count,
+    )
+
+    signed_thread_id = serializer.dumps({
+        "thread_id": thread_id,
+        "user_id": user_id,
+    })
+
+    def encode_event(data):
+        return (
+            "data: "
+            + json.dumps(data, ensure_ascii=False)
+            + "\n\n"
+        )
+
+    async def generate():
+        yield encode_event({
+            "type": "session",
+            "thread_id": signed_thread_id,
+            "used_count": used_count,
+            "remaining_count": remaining_count,
+        })
+
+        try:
+            # 限制这一轮处理时间，不代表每次都需要等待120秒。
+            async with asyncio.timeout(120):
+                async with open_tools("local") as tools:
+                    agent = build_career_agent(
+                        model=model,
+                        tools=tools,
+                        checkpointer=request.app.state.checkpointer,
+                        system_prompt=prompt.content,
+                    )
+
+                    config = {
+                        "configurable": {
+                            "thread_id": thread_id,
+                        },
+                        "recursion_limit": 8,
+                    }
+
+                    events = stream_agent_events(
+                        agent,
+                        message,
+                        config,
+                    )
+
+                    completed = False
+
+                    async with aclosing(events):
+                        async for event in events:
+                            if await request.is_disconnected():
+                                return
+
+                            if event["type"] != "final":
+                                yield encode_event(event)
+                                continue
+
+                            history_saved = await save_chat_turn(
+                                user_id=user_id,
+                                conversation_id=thread_id,
+                                message=message,
+                                answer=event["answer"],
+                            )
+
+                            yield encode_event({
+                                "type": "done",
+                                "thread_id": signed_thread_id,
+                                "answer": event["answer"],
+                                "used_count": used_count,
+                                "remaining_count": remaining_count,
+                                "history_saved": history_saved,
+                                "duration_ms": event["duration_ms"],
+                            })
+
+                            completed = True
+                            break
+
+                    if not completed:
+                        raise RuntimeError(
+                            "Stream ended without final answer"
+                        )
+
+        except asyncio.CancelledError:
+            # 浏览器断开时退出，不自动重新请求模型。
+            raise
+        except TimeoutError:
+            yield encode_event({
+                "type": "error",
+                "message": (
+                    "本轮处理超时，已停止等待。"
+                    "已显示内容可能不完整，额度可能已经扣减。"
+                ),
+            })
+        except Exception as exc:
+            logging.getLogger(__name__).error(
+                "流式聊天执行失败：%s",
+                type(exc).__name__,
+            )
+
+            yield encode_event({
+                "type": "error",
+                "message": (
+                    "本轮处理未完成，请保留已有内容。"
+                    "额度可能已经扣减，请勿连续重复发送。"
+                ),
+            })
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
