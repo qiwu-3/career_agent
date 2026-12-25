@@ -11,7 +11,7 @@ function updateModelSettings() {
 
   modelStatus.textContent = ownKey
     ? "使用你自己的 Moonshot 额度，不扣平台每日次数；论文检索本次不可用。"
-    : "使用平台模型，每账号每天最多3次提问，按北京时间计算。";
+    : "使用平台模型，每账号每天最多10次提问，按北京时间计算。";
 }
 
 function clearModelKey() {

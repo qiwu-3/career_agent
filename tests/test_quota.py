@@ -14,8 +14,19 @@ class QuotaTests(unittest.IsolatedAsyncioTestCase):
             "SUPABASE_SECRET_KEY": "test-only",
             "SUPABASE_STORAGE_AUTH_TOKEN": "test-only",
         }
-        cases = [(1, 1), ([2], 2), (None, 429), ([], 429),
-                 (True, 503), (1.9, 503), (0, 503), (4, 503), ([1, 2], 503)]
+        cases = [
+                (1, 1),
+                ([2], 2),
+                (10, 10),
+                ([10], 10),
+                (None, 429),
+                ([], 429),
+                (True, 503),
+                (1.9, 503),
+                (0, 503),
+                (11, 503),
+                ([1, 2], 503),
+            ]
         for payload, expected in cases:
             with self.subTest(payload=payload):
                 client = httpx.AsyncClient(transport=httpx.MockTransport(
@@ -27,7 +38,7 @@ class QuotaTests(unittest.IsolatedAsyncioTestCase):
                 with patch.dict("os.environ", environment), patch(
                     "app.api.quota.httpx.AsyncClient", return_value=client
                 ):
-                    if expected <= 3:
+                    if expected <= 400:
                         self.assertEqual(await consume_chat_quota("user"), expected)
                     else:
                         with self.assertRaises(HTTPException) as caught:

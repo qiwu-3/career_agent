@@ -6,7 +6,7 @@ import re
 
 import httpx
 from fastapi import HTTPException
-DAILY_CHAT_LIMIT = 3
+DAILY_CHAT_LIMIT = 10
 logger = logging.getLogger(__name__)
 
 async def consume_chat_quota(user_id: str) -> int:
