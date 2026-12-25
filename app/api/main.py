@@ -306,13 +306,15 @@ async def chat_stream(
                     selected_tools = [
                         tool
                         for tool in tools
-                        if (
-                            payload.model_source == "platform"
-                            or tool.name != "search_research_paper"
-                        )
+                        if tool.name != "search_research_paper"
                     ]
 
-                    system_prompt = prompt.content
+                    system_prompt = (
+                        prompt.content
+                        + "\n\n论文检索当前未启用，"
+                        + "不得声称已查询研究论文。"
+                        + "岗位、课程、课程证据和技能覆盖工具仍可使用。"
+                    )
 
                     if payload.model_source == "byok":
                         system_prompt += BYOK_PROMPT_NOTE
