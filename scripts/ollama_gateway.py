@@ -9,7 +9,9 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+import anyio
+from app.api.managed_stream import ManagedStreamingResponse
+from starlette.background import BackgroundTask
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 
@@ -177,6 +179,23 @@ async def chat_completions(request: Request):
 
     client = request.app.state.ollama_client
     upstream = None
+    released = False
+
+    async def cleanup():
+        nonlocal released
+
+        if released:
+            return
+
+        released = True
+
+        # 即使请求正在被取消，也要完成清理。
+        with anyio.CancelScope(shield=True):
+            try:
+                if upstream is not None:
+                    await upstream.aclose()
+            finally:
+                slot.release()
 
     try:
         upstream_request = client.build_request(
@@ -196,10 +215,7 @@ async def chat_completions(request: Request):
             )
 
     except BaseException as exc:
-        if upstream is not None:
-            await upstream.aclose()
-
-        slot.release()
+        await cleanup()
 
         if isinstance(exc, httpx.RequestError):
             raise HTTPException(
@@ -214,12 +230,9 @@ async def chat_completions(request: Request):
             async for chunk in upstream.aiter_bytes():
                 yield chunk
         finally:
-            try:
-                await upstream.aclose()
-            finally:
-                slot.release()
+            await cleanup()
 
-    return StreamingResponse(
+    return ManagedStreamingResponse(
         forward_response(),
         status_code=upstream.status_code,
         media_type=(
@@ -231,4 +244,5 @@ async def chat_completions(request: Request):
             "Cache-Control": "no-store",
             "X-Accel-Buffering": "no",
         },
+        background=BackgroundTask(cleanup),
     )

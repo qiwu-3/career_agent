@@ -23,7 +23,7 @@ class ChatCapacity:
         if self._in_system >= self._max_requests:
             raise HTTPException(
                 status_code=503,
-                detail="当前排队人数较多，请稍后再试，本次未扣提问次数。",
+                detail="当前排队人数较多，请稍后再试。",
                 headers={"Retry-After": "5"},
             )
 
@@ -73,7 +73,7 @@ class ChatCapacity:
             cleanup()
             raise HTTPException(
                 status_code=503,
-                detail="排队等待超时，请稍后再试，本次未扣提问次数。",
+                detail="排队等待超时，请稍后再试。",
                 headers={"Retry-After": "5"},
             ) from None
 

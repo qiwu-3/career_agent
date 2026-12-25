@@ -17,6 +17,7 @@ async def open_checkpointer():
         "",
     ).strip()
 
+    # 未配置云端数据库时，继续使用本地 SQLite。
     if not database_url:
         runtime_dir = PROJECT_ROOT / "runtime"
         runtime_dir.mkdir(parents=True, exist_ok=True)
@@ -29,31 +30,48 @@ async def open_checkpointer():
         return
 
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-    from psycopg import AsyncConnection
     from psycopg.rows import dict_row
+    from psycopg_pool import AsyncConnectionPool
 
-    async with await AsyncConnection.connect(
-        database_url,
-        autocommit=True,
-        prepare_threshold=None,
-        row_factory=dict_row,
-        connect_timeout=15,
-    ) as connection:
-        # 使用独立 schema，避免会话表出现在默认 public 中。
-        await connection.execute(
-            "CREATE SCHEMA IF NOT EXISTS agent_checkpoints"
-        )
-        await connection.execute(
-            "REVOKE ALL ON SCHEMA agent_checkpoints "
-            "FROM PUBLIC, anon, authenticated"
-        )
+    async def configure_connection(connection):
+        # 每条新连接都必须设置，避免检查点表写入 public。
         await connection.execute(
             "SET search_path TO agent_checkpoints"
         )
 
-        checkpointer = AsyncPostgresSaver(connection)
+    async with AsyncConnectionPool(
+        conninfo=database_url,
+        name="agent-checkpoints",
+        min_size=1,
+        max_size=3,
+        timeout=5,
+        max_waiting=6,
+        max_idle=300,
+        open=False,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": None,
+            "row_factory": dict_row,
+            "connect_timeout": 10,
+        },
+        configure=configure_connection,
+        check=AsyncConnectionPool.check_connection,
+    ) as pool:
+        # 启动时确认至少有一条可用连接。
+        await pool.wait(timeout=20)
 
-        # 初始化库所需的检查点表及迁移。
+        async with pool.connection() as connection:
+            await connection.execute(
+                "CREATE SCHEMA IF NOT EXISTS agent_checkpoints"
+            )
+            await connection.execute(
+                "REVOKE ALL ON SCHEMA agent_checkpoints "
+                "FROM PUBLIC, anon, authenticated"
+            )
+
+        # 传入连接池，由检查点组件按需借用、归还连接。
+        checkpointer = AsyncPostgresSaver(pool)
+
         await checkpointer.setup()
 
         yield checkpointer

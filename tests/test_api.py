@@ -150,10 +150,11 @@ class ApiTests(unittest.TestCase):
                 json={"message": "你好"},
             )
 
-        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('"type": "error"', response.text)
         self.assertIn(
             "今日使用次数已达到上限",
-            response.json()["detail"],
+            response.text,
         )
         self.quota.assert_awaited_once_with(TEST_USER_ID)
         self.agent.assert_not_called()
@@ -254,7 +255,8 @@ class ApiTests(unittest.TestCase):
                 })
                 with app.state.conversation_activity.reserve(thread_id):
                     pass
-        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('"type": "error"', response.text)
 
     def test_model_404_has_safe_message_and_releases_thread(self):
         import httpx
@@ -291,6 +293,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('"code": "model_not_found"', response.text)
         self.assertNotIn("secret-and-private-content", response.text)
+    def test_home_returns_html(self):
+        with TestClient(app) as client:
+            response = client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "text/html",
+            response.headers["content-type"],
+        )
+        self.quota.assert_not_awaited()
+        self.model.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

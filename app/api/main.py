@@ -6,7 +6,7 @@ import logging
 from contextlib import aclosing, asynccontextmanager
 from uuid import UUID
 
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse
 from app.api.chat_stream import stream_agent_events
 import os
 from itsdangerous import (
@@ -15,7 +15,7 @@ from itsdangerous import (
     URLSafeTimedSerializer,
 )
 from dotenv import load_dotenv
-from fastapi.responses import FileResponse
+from app.api.managed_stream import ManagedStreamingResponse
 from starlette.background import BackgroundTask
 
 
@@ -87,6 +87,13 @@ async def lifespan(app: FastAPI):
             max_waiting=3,
             wait_timeout=20,
         )
+
+        app.state.byok_capacity = ChatCapacity(
+            concurrency=2,
+            max_waiting=4,
+            wait_timeout=20,
+        )
+
         yield
 
 
@@ -280,12 +287,7 @@ async def chat_stream(
             name="career_assistant",
             version="2.0",
         )
-        if payload.model_source == "platform":
-            release_capacity = (
-                await request.app.state.platform_capacity.acquire(
-                    is_disconnected=request.is_disconnected,
-                )
-            )
+
     except HTTPException:
         release_resources()
         raise
@@ -303,27 +305,6 @@ async def chat_stream(
             detail="聊天服务暂时不可用。",
         ) from None
 
-    try:
-        if await request.is_disconnected():
-            raise HTTPException(
-                status_code=499,
-                detail="客户端已断开，取消处理。",
-            )
-
-        used_count = (
-            await consume_chat_quota(user_id)
-            if payload.model_source == "platform"
-            else None
-        )
-    except BaseException:
-        release_resources()
-        raise
-    remaining_count = (
-        max(0, DAILY_CHAT_LIMIT - used_count)
-        if used_count is not None
-        else None
-    )
-
     signed_thread_id = serializer.dumps({
         "thread_id": thread_id,
         "user_id": user_id,
@@ -337,16 +318,72 @@ async def chat_stream(
         )
 
     async def generate():
-        yield encode_event({
-            "type": "session",
-            "model_source": payload.model_source,
-            "thread_id": signed_thread_id,
-            "conversation_id": thread_id,
-            "used_count": used_count,
-            "remaining_count": remaining_count,
-        })
+        nonlocal release_capacity
+
+        quota_attempted = False
 
         try:
+            is_platform = payload.model_source == "platform"
+
+            capacity = (
+                request.app.state.platform_capacity
+                if is_platform
+                else request.app.state.byok_capacity
+            )
+
+            yield encode_event({
+                "type": "queue",
+                "stage": "waiting",
+                "text": (
+                    "正在等待平台模型处理名额，"
+                    "此时尚未扣除本次提问次数。"
+                    if is_platform
+                    else "正在等待服务处理名额，"
+                    "此时尚未调用你的模型。"
+                ),
+            })
+
+            release_capacity = await capacity.acquire()
+
+            yield encode_event({
+                "type": "queue",
+                "stage": "admitted",
+                "text": (
+                    "已取得处理名额，正在核对今日提问次数……"
+                    if is_platform
+                    else "已取得处理名额，准备使用你的 API Key 处理。"
+                ),
+            })
+
+            if is_platform:
+                quota_attempted = True
+
+                try:
+                    used_count = await consume_chat_quota(user_id)
+                except HTTPException as exc:
+                    if exc.status_code == 429:
+                        quota_attempted = False
+                    raise
+
+            else:
+                used_count = None
+
+            remaining_count = (
+                max(0, DAILY_CHAT_LIMIT - used_count)
+                if used_count is not None
+                else None
+            )
+
+            yield encode_event({
+                "type": "session",
+                "model_source": payload.model_source,
+                "thread_id": signed_thread_id,
+                "conversation_id": thread_id,
+                "used_count": used_count,
+                "remaining_count": remaining_count,
+            })
+
+            # 限制生成时间；排队时间另由 ChatCapacity 控制。
             # 限制这一轮处理时间，不代表每次都需要等待120秒。
             async with asyncio.timeout(120):
                 async with open_tools("local") as tools:
@@ -390,9 +427,6 @@ async def chat_stream(
 
                     async with aclosing(events):
                         async for event in events:
-                            if await request.is_disconnected():
-                                return
-
                             if event["type"] != "final":
                                 yield encode_event(event)
                                 continue
@@ -423,19 +457,36 @@ async def chat_stream(
                             "Stream ended without final answer"
                         )
 
+        except HTTPException as exc:
+            yield encode_event({
+                "type": "error",
+                "code": "request_rejected",
+                "status_code": exc.status_code,
+                "message": (
+                    exc.detail
+                    if isinstance(exc.detail, str)
+                    else "请求暂时无法完成，请稍后再试。"
+                ),
+                "quota_may_be_consumed": quota_attempted,
+            })
+
         except asyncio.CancelledError:
-            # 浏览器断开时退出，不自动重新请求模型。
             raise
+
         except TimeoutError:
             yield encode_event({
                 "type": "error",
+                "code": "timeout",
                 "message": (
                     "本轮处理超时，已停止等待。"
-                    "已显示内容可能不完整，额度可能已经扣减。"
+                    "已显示内容可能不完整。"
                 ),
+                "quota_may_be_consumed": quota_attempted,
             })
+
         except Exception as exc:
             error_code, error_message = public_chat_error(exc)
+
             logging.getLogger(__name__).error(
                 "流式聊天执行失败：%s，code=%s",
                 type(exc).__name__,
@@ -445,17 +496,17 @@ async def chat_stream(
             yield encode_event({
                 "type": "error",
                 "code": error_code,
-                "message": (
-                    error_message + " 额度可能已经扣减，请勿连续重复发送。"
-                ),
+                "message": error_message,
+                "quota_may_be_consumed": quota_attempted,
             })
+
         finally:
             release_resources()
 
     async def release_after_response():
         release_resources()
 
-    return StreamingResponse(
+    return ManagedStreamingResponse(
         generate(),
         media_type="text/event-stream",
         headers={

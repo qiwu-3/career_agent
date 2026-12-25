@@ -48,6 +48,8 @@ byId("chat-form").addEventListener("submit", async (event) => {
   let receivedSession = false;
   let timedOut = false;
   let timer = null;
+  let phaseLabel = "正在连接";
+  let quotaMayBeConsumed = false;
 
   const started = performance.now();
 
@@ -76,7 +78,7 @@ byId("chat-form").addEventListener("submit", async (event) => {
       );
 
       streaming.summary.textContent =
-        `处理中 · ${seconds}秒 · 点击展开或隐藏`;
+        `${phaseLabel} · ${seconds}秒 · 点击展开或隐藏`;
 
       if (seconds >= 160) {
         timedOut = true;
@@ -120,6 +122,29 @@ byId("chat-form").addEventListener("submit", async (event) => {
       }
 
       switch (data.type) {
+        case "queue":
+          phaseLabel = "等待处理名额";
+
+          if (data.stage === "admitted") {
+            phaseLabel = source === "platform"
+              ? "正在核对次数"
+              : "准备处理";
+
+            if (source === "platform") {
+              quotaMayBeConsumed = true;
+            }
+          }
+
+          if (typeof data.text === "string") {
+            streaming.phase.textContent = data.text;
+            chatStatus.textContent = data.text;
+          }
+
+          streaming.summary.textContent =
+            `${phaseLabel} · 点击展开或隐藏`;
+          break;
+
+
         case "session":
           if (typeof data.thread_id !== "string") {
             throw new Error("服务未返回有效会话凭证。");
@@ -130,6 +155,8 @@ byId("chat-form").addEventListener("submit", async (event) => {
           }
 
           receivedSession = true;
+          phaseLabel = "处理中";
+          quotaMayBeConsumed = source === "platform";
           threadId = data.thread_id;
           if (typeof data.conversation_id === "string") {
             activeConversationId = data.conversation_id;
@@ -209,6 +236,10 @@ byId("chat-form").addEventListener("submit", async (event) => {
           return true;
 
         case "error":
+          if (typeof data.quota_may_be_consumed === "boolean") {
+            quotaMayBeConsumed = data.quota_may_be_consumed;
+          }
+
           throw new Error(
             typeof data.message === "string"
               ? data.message
@@ -232,8 +263,8 @@ byId("chat-form").addEventListener("submit", async (event) => {
 
       const billing = source === "byok"
         ? "如请求已发送至 Moonshot，可能产生费用；本模式不扣平台每日次数。"
-        : receivedSession
-          ? "本次可能已占用平台次数。"
+        : quotaMayBeConsumed
+          ? "本次可能已占用平台次数，请勿连续重复发送。"
           : "";
 
       chatStatus.textContent =

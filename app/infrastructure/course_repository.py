@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from app.domain.courses import Course
-
+from app.infrastructure.file_cache import cached_file_records
 
 class CourseDataError(Exception):
     """课程数据读取或格式异常。"""
@@ -30,6 +30,11 @@ class ExcelCourseRepository:
         self.major = major
         self.plan_version = plan_version
 
+    @cached_file_records(
+        namespace="courses",
+        error_type=CourseDataError,
+        context_fields=("major", "plan_version"),
+    )
     def list_courses(self) -> list[Course]:
         if not self.file_path.is_file():
             raise CourseDataError(

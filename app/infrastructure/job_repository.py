@@ -9,6 +9,7 @@ from app.domain.skill_validation import (
     RULE_VERSION,
     validate_extracted_skills,
 )
+from app.infrastructure.file_cache import cached_file_records
 
 
 # 业务维度名称与 Excel 列名之间的对应关系。
@@ -43,6 +44,10 @@ class ExcelJobRepository:
     def __init__(self, file_path: Path):
         self.file_path = file_path
 
+    @cached_file_records(
+        namespace="jobs",
+        error_type=JobDataError,
+    )
     def list_jobs(self) -> list[Job]:
         if not self.file_path.is_file():
             raise JobDataError(
