@@ -56,6 +56,7 @@ from app.api.model_options import (
     resolve_model_settings,
 )
 from app.api.chat_capacity import ChatCapacity
+from app.api.admission import ApiAdmissionMiddleware
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -102,6 +103,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="苏州大学本科应届毕业生职业问答助手",
     lifespan=lifespan,
+)
+app.add_middleware(
+    ApiAdmissionMiddleware,
+    max_in_flight=16,
 )
 app.mount(
     "/static",
