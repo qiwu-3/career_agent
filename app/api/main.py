@@ -55,6 +55,7 @@ from app.api.model_options import (
     ModelSource,
     resolve_model_settings,
 )
+from app.api.chat_capacity import ChatCapacity
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -81,6 +82,11 @@ async def lifespan(app: FastAPI):
     async with open_checkpointer() as checkpointer:
         app.state.checkpointer = checkpointer
         app.state.conversation_activity = ConversationActivity()
+        app.state.platform_capacity = ChatCapacity(
+            concurrency=1,
+            max_waiting=3,
+            wait_timeout=20,
+        )
         yield
 
 
@@ -248,6 +254,11 @@ async def chat_stream(
     # 在发送流式响应前完成校验；
     # 登录、会话、额度错误仍返回正常HTTP错误状态。
     release_activity = lambda: None
+    release_capacity = lambda: None
+
+    def release_resources():
+        release_capacity()
+        release_activity()
     try:
         serializer = create_thread_serializer()
         thread_id = resolve_thread_id(
@@ -269,14 +280,18 @@ async def chat_stream(
             name="career_assistant",
             version="2.0",
         )
+        if payload.model_source == "platform":
+            release_capacity = (
+                await request.app.state.platform_capacity.acquire()
+            )
     except HTTPException:
-        release_activity()
+        release_resources()
         raise
     except asyncio.CancelledError:
-        release_activity()
+        release_resources()
         raise
     except Exception as exc:
-        release_activity()
+        release_resources()
         logging.getLogger(__name__).error(
             "流式聊天初始化失败：%s",
             type(exc).__name__,
@@ -293,7 +308,7 @@ async def chat_stream(
             else None
         )
     except BaseException:
-        release_activity()
+        release_resources()
         raise
     remaining_count = (
         max(0, DAILY_CHAT_LIMIT - used_count)
@@ -427,10 +442,10 @@ async def chat_stream(
                 ),
             })
         finally:
-            release_activity()
+            release_resources()
 
     async def release_after_response():
-        release_activity()
+        release_resources()
 
     return StreamingResponse(
         generate(),
