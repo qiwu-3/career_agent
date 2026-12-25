@@ -24,6 +24,9 @@ function setBusy(value) {
   conversationList.querySelectorAll("button").forEach((button) => {
     button.disabled = value;
   });
+    messagesEl.querySelectorAll(".message-edit").forEach((button) => {
+    button.disabled = value;
+  });
 }
 
 function resetConversation() {
@@ -49,6 +52,7 @@ function scrollLatest(force = false) {
 }
 
 function renderText(body, text, markdown = true) {
+  body.dataset.rawText = text;
   body.classList.remove("plain-text");
 
   if (
@@ -104,7 +108,102 @@ function createMessage(role, text = "") {
   body.className = "message-body";
   renderText(body, text, role === "assistant");
 
-  element.append(label, body);
+  const actions = document.createElement("div");
+  actions.className = "message-actions";
+
+  const copyButton = document.createElement("button");
+  copyButton.type = "button";
+  copyButton.className = "message-action";
+  copyButton.textContent = "复制";
+  copyButton.setAttribute(
+    "aria-label",
+    role === "user" ? "复制问题" : "复制回答"
+  );
+
+  copyButton.addEventListener("click", async () => {
+    // 流式生成时读取当前正文；完成后读取原始 Markdown。
+    const content = body.dataset.rawText || body.textContent || "";
+
+    if (!content.trim()) {
+      copyButton.textContent = "暂无内容";
+      setTimeout(() => {
+        copyButton.textContent = "复制";
+      }, 1500);
+      return;
+    }
+
+    copyButton.disabled = true;
+
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+
+      await navigator.clipboard.writeText(content);
+      copyButton.textContent = "已复制";
+    } catch {
+      copyButton.textContent = "请手动复制";
+
+      // 自动选中正文，方便用户按 Ctrl+C。
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(body);
+
+      if (selection) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    } finally {
+      copyButton.disabled = false;
+
+      setTimeout(() => {
+        copyButton.textContent = "复制";
+      }, 2000);
+    }
+  });
+
+  actions.appendChild(copyButton);
+
+  if (role === "user") {
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "message-action message-edit";
+    editButton.textContent = "修改";
+    editButton.disabled = busy;
+    editButton.title = "放回输入框修改，确认后作为新问题发送";
+    editButton.setAttribute("aria-label", "修改此问题后重新提问");
+
+    editButton.addEventListener("click", () => {
+      if (busy) return;
+
+      const existingDraft = questionInput.value.trim();
+
+      if (
+        existingDraft &&
+        existingDraft !== text.trim() &&
+        !window.confirm("输入框已有未发送的内容，是否替换为这条问题？")
+      ) {
+        return;
+      }
+
+      questionInput.value = text;
+
+      questionInput.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+
+      questionInput.focus();
+      questionInput.setSelectionRange(text.length, text.length);
+
+      chatStatus.textContent =
+        "已放回原问题。修改后点击发送，将作为当前会话的新一轮问题；原历史保留。";
+    });
+
+    actions.appendChild(editButton);
+  }
+
+  element.append(label, body, actions);
   messagesEl.appendChild(element);
 
   return { element, body };

@@ -263,3 +263,29 @@ summary { cursor: pointer; font-weight: 600; }
   #conversation-list { max-height: 190px; }
   #messages { max-height: 60vh; }
 }
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.message-action {
+  padding: 5px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: white;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.message-action:hover {
+  background: #e2e8f0;
+}
+
+.message-action:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
