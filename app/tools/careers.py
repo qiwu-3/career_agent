@@ -169,6 +169,26 @@ def compare_career_directions(
 
     return {
         **result,
+        "answer_guidance": {
+            "task": (
+                "直接回应用户的职业选择与偏好，"
+                "比较候选方向，不把输出写成JSON说明书。"
+            ),
+            "salary": (
+                "valid_count为0表示没有符合当前解析规则的薪资样本，"
+                "不是原始薪资错误或该方向低薪。"
+                "此时不能据此进行高薪排序。"
+            ),
+            "coverage": (
+                "skills和course_examples是部分展示，"
+                "未展示不等于未覆盖。"
+                "未找到课程依据不等于学生必须额外自学。"
+            ),
+            "evidence": (
+                "只能引用实际返回的课程代码、来源和统计；"
+                "不得编造学习链接、校内项目或工资。"
+            ),
+        },
         "directions": [
             brief_direction(item)
             for item in ordered[:limit]
