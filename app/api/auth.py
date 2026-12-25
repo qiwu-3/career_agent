@@ -5,15 +5,16 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-
+from app.infrastructure.supabase_http import use_supabase_client
 
 bearer = HTTPBearer(auto_error=False)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 async def get_current_user_id(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ) -> str:
     """验证访问令牌，返回 Supabase 用户 ID。"""
@@ -36,7 +37,9 @@ async def get_current_user_id(
         )
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(
+            request.app.state.supabase_http
+        ) as client:
             response = await client.get(
                 f"{url}/auth/v1/user",
                 headers={

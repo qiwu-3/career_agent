@@ -6,10 +6,16 @@ import re
 
 import httpx
 from fastapi import HTTPException
+from app.infrastructure.supabase_http import use_supabase_client
+
 DAILY_CHAT_LIMIT = 10
 logger = logging.getLogger(__name__)
 
-async def consume_chat_quota(user_id: str) -> int:
+async def consume_chat_quota(
+    user_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> int:
     """扣减一次额度，返回当天已使用次数。"""
     base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     api_key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
@@ -25,7 +31,7 @@ async def consume_chat_quota(user_id: str) -> int:
         )
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             response = await client.post(
                 f"{base_url}/rest/v1/rpc/consume_chat_quota",
                 headers={

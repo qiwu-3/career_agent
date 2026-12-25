@@ -5,7 +5,7 @@ import os
 
 import httpx
 from fastapi import HTTPException
-
+from app.infrastructure.supabase_http import use_supabase_client
 
 logger = logging.getLogger(__name__)
 
@@ -59,11 +59,16 @@ async def _load_owned_conversation(client, url, headers, user_id, conversation_i
     return rows[0]
 
 
-async def ensure_conversation_exists(user_id: str, conversation_id: str) -> None:
+async def ensure_conversation_exists(
+    user_id: str,
+    conversation_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> None:
     """签名有效还不够，续聊前必须确认会话仍属于用户且未删除。"""
     url, headers = _history_connection()
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             await _load_owned_conversation(
                 client, url, headers, user_id, conversation_id
             )
@@ -73,7 +78,12 @@ async def ensure_conversation_exists(user_id: str, conversation_id: str) -> None
         ) from None
 
 
-async def delete_conversation(user_id: str, conversation_id: str) -> bool:
+async def delete_conversation(
+    user_id: str,
+    conversation_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> bool:
     """删除当前用户的一条会话及其续聊检查点。"""
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
@@ -86,7 +96,7 @@ async def delete_conversation(user_id: str, conversation_id: str) -> bool:
         )
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             response = await client.post(
                 f"{url}/rest/v1/rpc/delete_chat_conversation",
                 headers={
@@ -137,6 +147,8 @@ async def save_chat_turn(
     conversation_id: str,
     message: str,
     answer: str,
+    *,
+    client: httpx.AsyncClient | None = None,
 ) -> bool:
     """原子保存一轮问答，返回是否确认保存成功。"""
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
@@ -150,7 +162,7 @@ async def save_chat_turn(
         return False
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             response = await client.post(
                 f"{url}/rest/v1/rpc/save_chat_turn",
                 headers={
@@ -185,6 +197,8 @@ async def list_conversations(
     user_id: str,
     limit: int = 20,
     offset: int = 0,
+    *,
+    client: httpx.AsyncClient | None = None,
 ) -> dict:
     """只查询已验证用户自己的会话目录。"""
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
@@ -200,7 +214,7 @@ async def list_conversations(
         )
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             response = await client.get(
                 f"{url}/rest/v1/chat_conversations",
                 headers={
@@ -263,6 +277,8 @@ async def list_conversations(
 async def get_conversation_messages(
     user_id: str,
     conversation_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
 ) -> dict:
     """核验归属后，按消息ID分页读取，避免长会话被默认行数上限截断。"""
     url, headers = _history_connection()
@@ -270,7 +286,7 @@ async def get_conversation_messages(
     last_id = 0
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with use_supabase_client(client) as client:
             conversation = await _load_owned_conversation(
                 client, url, headers, user_id, conversation_id
             )

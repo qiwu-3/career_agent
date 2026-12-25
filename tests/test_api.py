@@ -1,6 +1,6 @@
 import unittest
 from contextlib import ExitStack, asynccontextmanager
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -156,7 +156,10 @@ class ApiTests(unittest.TestCase):
             "今日使用次数已达到上限",
             response.text,
         )
-        self.quota.assert_awaited_once_with(TEST_USER_ID)
+        self.quota.assert_awaited_once_with(
+            TEST_USER_ID,
+            client=ANY,
+        )
         self.agent.assert_not_called()
 
     def test_invalid_thread_does_not_consume_quota(self):

@@ -57,6 +57,7 @@ from app.api.model_options import (
 )
 from app.api.chat_capacity import ChatCapacity
 from app.api.admission import ApiAdmissionMiddleware
+from app.infrastructure.supabase_http import create_supabase_client
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -80,12 +81,16 @@ async def lifespan(app: FastAPI):
     load_dotenv(PROJECT_ROOT / ".env")
     await download_private_data()
 
-    async with open_checkpointer() as checkpointer:
+    async with (
+        open_checkpointer() as checkpointer,
+        create_supabase_client() as supabase_http,
+    ):
+        app.state.supabase_http = supabase_http
         app.state.checkpointer = checkpointer
         app.state.conversation_activity = ConversationActivity()
         app.state.platform_capacity = ChatCapacity(
             name="platform",
-            concurrency=1,
+            concurrency=2,
             max_waiting=3,
             wait_timeout=20,
         )
@@ -197,6 +202,7 @@ async def health():
 
 @app.get("/conversations")
 async def get_conversations(
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
@@ -205,17 +211,20 @@ async def get_conversations(
         user_id=user_id,
         limit=limit,
         offset=offset,
+        client=request.app.state.supabase_http,
     )
 
 @app.get("/conversations/{conversation_id}")
 async def get_conversation(
     conversation_id: UUID,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
 ):
     conversation_id = str(conversation_id)
     result = await get_conversation_messages(
         user_id=user_id,
         conversation_id=conversation_id,
+        client=request.app.state.supabase_http,
     )
 
     serializer = create_thread_serializer()
@@ -238,6 +247,7 @@ async def delete_user_conversation(
         deleted = await delete_conversation(
             user_id=user_id,
             conversation_id=str(conversation_id),
+            client=request.app.state.supabase_http,
         )
         if deleted and not os.getenv("CHECKPOINT_DATABASE_URL", "").strip():
             await request.app.state.checkpointer.adelete_thread(str(conversation_id))
@@ -282,8 +292,11 @@ async def chat_stream(
         )
         release_activity = request.app.state.conversation_activity.acquire(thread_id)
         if payload.thread_id:
-            await ensure_conversation_exists(user_id, thread_id)
-
+            await ensure_conversation_exists(
+                user_id,
+                thread_id,
+                client=request.app.state.supabase_http,
+            )
         settings = resolve_model_settings(
             source=payload.model_source,
             model_name=payload.model_name,
@@ -366,7 +379,10 @@ async def chat_stream(
                 quota_attempted = True
 
                 try:
-                    used_count = await consume_chat_quota(user_id)
+                    used_count = await consume_chat_quota(
+                        user_id,
+                        client=request.app.state.supabase_http,
+                    )
                 except HTTPException as exc:
                     if exc.status_code == 429:
                         quota_attempted = False
@@ -443,6 +459,7 @@ async def chat_stream(
                                 conversation_id=thread_id,
                                 message=message,
                                 answer=event["answer"],
+                                client=request.app.state.supabase_http,
                             )
 
                             yield encode_event({
