@@ -13,6 +13,9 @@ from app.infrastructure.job_dataset import (
     SALARY_ASSUME_MONTHLY,
     SALARY_POLICY_NOTE,
 )
+from typing import Literal
+
+from app.application.career_ranking import rank_career_directions
 
 def brief_direction(direction: dict) -> dict:
     """压缩展示内容，保留完整统计口径和必要来源。"""
@@ -71,6 +74,8 @@ def brief_direction(direction: dict) -> dict:
 
     return {
         "category": direction["category"],
+        "salary_rank": direction["salary_rank"],
+        "salary_evidence_level": direction["salary_evidence_level"],
         "sample_count": direction["sample_count"],
         "comparison_group": "eligible",
         "eligibility_counts": {
@@ -91,6 +96,7 @@ def compare_career_directions(
     city: str = "",
     categories: list[str] | None = None,
     limit: int = 4,
+    priority: Literal["sample_count", "salary"] = "sample_count",
 ) -> dict:
     """比较职业方向的初筛数量、历史月薪和课程覆盖依据。
 
@@ -109,6 +115,9 @@ def compare_career_directions(
         categories: 用户指定的完整岗位类别列表；
             未指定时留空，不自行猜测类别名称。
         limit: 展示的方向数量，1到6，默认4。
+        priority: 用户明确强调高薪时传salary；
+            未明确排序偏好时传sample_count。
+            不根据专业或岗位名称猜测薪资偏好。
     """
     if school.strip() != "苏州大学":
         return {
@@ -164,16 +173,17 @@ def compare_career_directions(
 
     # 先完成统计，再截断展示。
     # 这里只优先展示可供比较的初筛符合样本较多的方向。
-    ordered = sorted(
+    ranking = rank_career_directions(
         result["directions"],
-        key=lambda item: (
-            -item["groups"]["eligible"]["count"],
-            item["category"],
-        ),
+        priority=priority,
     )
+    ordered = ranking["directions"]
 
     return {
         **result,
+        "priority": ranking["priority"],
+        "salary_ranked_direction_count": ranking["salary_ranked_direction_count"],
+        "minimum_salary_samples": ranking["minimum_salary_samples"],
         "salary_policy": SALARY_POLICY_NOTE,
         "answer_guidance": {
             "task": (
@@ -201,9 +211,6 @@ def compare_career_directions(
         ],
         "displayed_direction_count": min(limit, len(ordered)),
         "directions_truncated": len(ordered) > limit,
-        "display_order": (
-            "按初筛符合样本数降序、类别名称升序展示；"
-            "不是薪资、个人适合度或学习成本排名"
-        ),
+        "display_order": ranking["display_order"],
         "mapping_note": config.mapping_note,
     }
