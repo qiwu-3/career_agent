@@ -53,6 +53,8 @@ def brief_direction(direction: dict) -> dict:
             "sample_count": coverage["sample_count"],
             "scope": coverage["scope"],
             "registered_skill_count": coverage["registered_skill_count"],
+            "extracted_skill_count": coverage["extracted_skill_count"],
+            "interpretation": coverage["interpretation"],
             "skill_registry_version": coverage["skill_registry_version"],
             "groups": {
                 name: {

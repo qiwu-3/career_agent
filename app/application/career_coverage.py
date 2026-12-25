@@ -51,15 +51,49 @@ def summarize_coverage(report: dict) -> dict:
 
             groups[item["coverage_basis"]].append(item)
 
+    registered_count = sum(
+        len(items) for items in groups.values()
+    )
+    extracted_count = registered_count + len(unregistered)
+
+    if registered_count == 0:
+        interpretation = {
+            "scope_status": "no_registered_skills",
+            "message": (
+                "当前提取项中没有已登记技能，"
+                "不能据此比较课程覆盖或推断无需额外学习。"
+            ),
+        }
+    elif unregistered:
+        interpretation = {
+            "scope_status": "registered_subset_only",
+            "message": (
+                f"本次共得到{extracted_count}个技能提取项，"
+                f"其中{registered_count}项进入标准技能覆盖统计，"
+                f"其余{len(unregistered)}项尚需核查。"
+                "未找到依据的已登记技能较少，"
+                "不能证明该方向实际需要补充的内容较少。"
+            ),
+        }
+    else:
+        interpretation = {
+            "scope_status": "all_extracted_items_registered",
+            "message": (
+                "本次已有技能提取项均已登记，"
+                "但提取结果本身可能遗漏技能。"
+                "课程匹配仍不能证明学生已掌握或无需额外学习。"
+            ),
+        }
+
     return {
         "status": "success",
         "sample_count": report["sample_count"],
         "comparison_group": "eligible",
         "scope": "当前标准技能表已登记的技能子集",
         "skill_registry_version": registry.version,
-        "registered_skill_count": sum(
-            len(items) for items in groups.values()
-        ),
+        "extracted_skill_count": extracted_count,
+        "registered_skill_count": registered_count,
+        "interpretation": interpretation,
         "groups": {
             name: {
                 "total": len(items),

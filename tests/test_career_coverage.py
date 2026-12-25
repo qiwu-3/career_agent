@@ -117,6 +117,37 @@ class CareerCoverageTests(unittest.TestCase):
         self.assertEqual(coverage["status"], "no_eligible_samples")
         self.assertEqual(self.courses.read_count, 0)
 
+    def test_unregistered_items_limit_coverage_conclusion(self):
+        result = self.service.compare()
+        coverage = result["directions"][0]["course_coverage"]
+
+        # 原测试数据有Python和“开发工程师”两个提取项。
+        self.assertEqual(coverage["extracted_skill_count"], 2)
+        self.assertEqual(coverage["registered_skill_count"], 1)
+        self.assertEqual(
+            coverage["interpretation"]["scope_status"],
+            "registered_subset_only",
+        )
+
+    def test_no_registered_skills_is_not_called_full_coverage(self):
+        from dataclasses import replace
+
+        self.jobs.records = [
+            replace(
+                self.jobs.records[0],
+                skills={"测试维度": "开发工程师"},
+            )
+        ]
+
+        result = self.service.compare()
+        coverage = result["directions"][0]["course_coverage"]
+
+        self.assertEqual(coverage["registered_skill_count"], 0)
+        self.assertEqual(
+            coverage["interpretation"]["scope_status"],
+            "no_registered_skills",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
