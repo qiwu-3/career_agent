@@ -20,6 +20,7 @@ TOOL_LABELS = {
     "search_research_paper": "检索研究文档",
     "list_supported_curricula": "查询可用培养方案",
     "list_job_filters": "查询岗位类别和城市",
+    "compare_career_directions": "比较职业方向、薪资和课程覆盖",
 }
 
 

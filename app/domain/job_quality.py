@@ -1,8 +1,18 @@
 from collections import Counter
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from app.domain.jobs import Job
+
+
+def job_title_quality(title: str) -> str:
+    """文件名和链接不作为可靠职位名称；保留记录供核查。"""
+    if re.search(r"\.(?:html?|pdf|docx?|xlsx?)(?:[?#].*)?$", title, re.I):
+        return "needs_review"
+    if re.match(r"https?://", title, re.I):
+        return "needs_review"
+    return "not_flagged"
 
 def summarize_job_quality(jobs: list["Job"]) -> dict:
     """汇总当前岗位样本的技能处理情况。"""

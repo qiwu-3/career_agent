@@ -203,5 +203,94 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 422)
 
+    def signed_thread(self):
+        from app.api.main import create_thread_serializer
+
+        return create_thread_serializer().dumps({
+            "thread_id": "00000000-0000-4000-8000-000000000002",
+            "user_id": TEST_USER_ID,
+        })
+
+    def test_deleted_thread_is_rejected_before_quota_and_model(self):
+        app.dependency_overrides[get_current_user_id] = fake_user_id
+        with patch("app.api.main.ensure_conversation_exists", new=AsyncMock(
+            side_effect=HTTPException(status_code=404, detail="会话已删除")
+        )) as exists:
+            with TestClient(app) as client:
+                response = client.post("/chat/stream", json={
+                    "message": "继续", "thread_id": self.signed_thread(),
+                })
+        self.assertEqual(response.status_code, 404)
+        exists.assert_awaited_once()
+        self.quota.assert_not_awaited()
+        self.model.assert_not_called()
+
+    def test_running_thread_blocks_delete_and_second_chat(self):
+        app.dependency_overrides[get_current_user_id] = fake_user_id
+        thread_id = "00000000-0000-4000-8000-000000000002"
+        with patch("app.api.main.delete_conversation", new=AsyncMock()) as delete:
+            with TestClient(app) as client:
+                release = app.state.conversation_activity.acquire(thread_id)
+                try:
+                    response = client.delete(f"/conversations/{thread_id}")
+                    chat = client.post("/chat/stream", json={
+                        "message": "继续", "thread_id": self.signed_thread(),
+                    })
+                finally:
+                    release()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(chat.status_code, 409)
+        delete.assert_not_awaited()
+        self.quota.assert_not_awaited()
+
+    def test_quota_error_releases_thread_reservation(self):
+        app.dependency_overrides[get_current_user_id] = fake_user_id
+        self.quota.side_effect = HTTPException(status_code=429, detail="次数已用完")
+        thread_id = "00000000-0000-4000-8000-000000000002"
+        with patch("app.api.main.ensure_conversation_exists", new=AsyncMock()):
+            with TestClient(app) as client:
+                response = client.post("/chat/stream", json={
+                    "message": "继续", "thread_id": self.signed_thread(),
+                })
+                with app.state.conversation_activity.reserve(thread_id):
+                    pass
+        self.assertEqual(response.status_code, 429)
+
+    def test_model_404_has_safe_message_and_releases_thread(self):
+        import httpx
+        import openai
+
+        app.dependency_overrides[get_current_user_id] = fake_user_id
+        self.quota.side_effect = None
+        self.quota.return_value = 1
+        self.agent.side_effect = None
+
+        @asynccontextmanager
+        async def fake_tools(mode):
+            yield []
+
+        async def failed_events(*args):
+            yield {"type": "status", "text": "正在处理问题"}
+            raise openai.NotFoundError(
+                "secret-and-private-content",
+                response=httpx.Response(404, request=httpx.Request("POST", "https://model.invalid")),
+                body=None,
+            )
+
+        with patch("app.api.main.open_tools", new=fake_tools), patch(
+            "app.api.main.stream_agent_events", new=failed_events
+        ), patch("app.api.main.ensure_conversation_exists", new=AsyncMock()):
+            with TestClient(app) as client:
+                response = client.post("/chat/stream", json={
+                    "message": "继续", "thread_id": self.signed_thread(),
+                })
+                with app.state.conversation_activity.reserve(
+                    "00000000-0000-4000-8000-000000000002"
+                ):
+                    pass
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('"code": "model_not_found"', response.text)
+        self.assertNotIn("secret-and-private-content", response.text)
+
 if __name__ == "__main__":
     unittest.main()

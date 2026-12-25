@@ -24,7 +24,7 @@ function setBusy(value) {
   conversationList.querySelectorAll("button").forEach((button) => {
     button.disabled = value;
   });
-    messagesEl.querySelectorAll(".message-edit").forEach((button) => {
+  messagesEl.querySelectorAll(".message-edit").forEach((button) => {
     button.disabled = value;
   });
 }

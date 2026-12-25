@@ -184,6 +184,7 @@ class SkillGapAnalysisService:
                 "coverage_basis": coverage_basis,
                 "course_evidence": [
                     {
+                        "course_code": course.course_code,
                         "name": course.name,
                         "is_required": course.is_required,
                         "major": course.major,

@@ -1,5 +1,28 @@
 import openai
 
+
+def public_chat_error(exc: Exception) -> tuple[str, str]:
+    """网页仅展示固定诊断文案，不转发可能含密钥或正文的原始异常。"""
+    from langgraph.errors import GraphRecursionError
+
+    if isinstance(exc, GraphRecursionError):
+        return "step_limit", "本轮分析达到步骤上限。请缩小比较范围或开始新对话。"
+    if isinstance(exc, openai.APITimeoutError):
+        return "model_timeout", "等待模型响应超时，请检查本地模型是否繁忙及通道是否稳定。"
+    if isinstance(exc, openai.APIConnectionError):
+        return "model_connection", "无法连接模型服务，请检查 Ollama、认证网关和公网通道是否运行。"
+    if isinstance(exc, openai.NotFoundError):
+        return "model_not_found", "模型入口返回404，请检查公网通道是否在线、模型地址和模型名称是否正确。"
+    if isinstance(exc, openai.AuthenticationError):
+        return "model_auth", "模型服务认证失败，请检查后端模型访问密钥。"
+    if isinstance(exc, openai.RateLimitError):
+        return "model_busy", "模型服务繁忙或请求受限，请等待当前任务结束。"
+    if isinstance(exc, openai.BadRequestError):
+        return "model_request", "模型拒绝了本轮请求，可能是上下文过长或工具调用格式不兼容。"
+    if isinstance(exc, openai.APIStatusError):
+        return "model_service", "模型服务返回异常，请检查本地网关与 Ollama 的运行日志。"
+    return "chat_failed", "本轮工具处理或回答生成未完成，请保留已有内容。"
+
 def show_model_error(exc: Exception, api_key: str):
     def safe_text(value):
         text = str(value)

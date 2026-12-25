@@ -79,6 +79,15 @@ class CoverageWorkflow:
                 },
             }
 
+        if eligibility_status not in {"", "eligible", "needs_review", "ineligible"}:
+            return {
+                "status": "invalid_input",
+                "result": {
+                    "status": "invalid_input",
+                    "message": "适用性条件只能为空、eligible、needs_review或ineligible。",
+                },
+            }
+
         return {
             "school": school,
             "title_keyword": title_keyword,

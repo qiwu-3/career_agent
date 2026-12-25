@@ -83,3 +83,28 @@ def build_coverage_workflow(
     )
 
     return config, workflow
+
+def build_career_comparison_service(
+    *,
+    major: str,
+    version: str,
+    job_repository: JobRepository,
+):
+    """按明确专业和入学年级创建职业方向对比服务。"""
+    from app.application.career_coverage import (
+        CareerCoverageService,
+    )
+
+    config, repository = _build_course_repository(
+        major=major,
+        version=version,
+    )
+
+    service = CareerCoverageService(
+        job_repository=job_repository,
+        course_repository=repository,
+        major=config.major,
+        version=config.version,
+    )
+
+    return config, service

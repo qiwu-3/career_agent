@@ -16,6 +16,7 @@ from itsdangerous import (
 )
 from dotenv import load_dotenv
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 
 from pathlib import Path
@@ -28,6 +29,8 @@ from pydantic import BaseModel, Field
 from app.agents.factory import build_career_agent
 from app.agents.tool_registry import open_tools
 from app.infrastructure.model_client import create_chat_model
+from app.infrastructure.model_errors import public_chat_error
+from app.api.conversation_activity import ConversationActivity
 from app.infrastructure.private_data import download_private_data
 from app.infrastructure.checkpoints import open_checkpointer
 from app.prompts.loader import load_prompt
@@ -38,6 +41,7 @@ from app.api.quota import (
 )
 from app.api.conversations import (
     delete_conversation,
+    ensure_conversation_exists,
     get_conversation_messages,
     list_conversations,
     save_chat_turn,
@@ -76,6 +80,7 @@ async def lifespan(app: FastAPI):
 
     async with open_checkpointer() as checkpointer:
         app.state.checkpointer = checkpointer
+        app.state.conversation_activity = ConversationActivity()
         yield
 
 
@@ -184,9 +189,10 @@ async def get_conversations(
 
 @app.get("/conversations/{conversation_id}")
 async def get_conversation(
-    conversation_id: str,
+    conversation_id: UUID,
     user_id: str = Depends(get_current_user_id),
 ):
+    conversation_id = str(conversation_id)
     result = await get_conversation_messages(
         user_id=user_id,
         conversation_id=conversation_id,
@@ -204,13 +210,17 @@ async def get_conversation(
 
 @app.delete("/conversations/{conversation_id}")
 async def delete_user_conversation(
+    request: Request,
     conversation_id: UUID,
     user_id: str = Depends(get_current_user_id),
 ):
-    deleted = await delete_conversation(
-        user_id=user_id,
-        conversation_id=str(conversation_id),
-    )
+    with request.app.state.conversation_activity.reserve(str(conversation_id)):
+        deleted = await delete_conversation(
+            user_id=user_id,
+            conversation_id=str(conversation_id),
+        )
+        if deleted and not os.getenv("CHECKPOINT_DATABASE_URL", "").strip():
+            await request.app.state.checkpointer.adelete_thread(str(conversation_id))
 
     if not deleted:
         raise HTTPException(
@@ -237,6 +247,7 @@ async def chat_stream(
 
     # 在发送流式响应前完成校验；
     # 登录、会话、额度错误仍返回正常HTTP错误状态。
+    release_activity = lambda: None
     try:
         serializer = create_thread_serializer()
         thread_id = resolve_thread_id(
@@ -244,6 +255,9 @@ async def chat_stream(
             payload.thread_id,
             user_id,
         )
+        release_activity = request.app.state.conversation_activity.acquire(thread_id)
+        if payload.thread_id:
+            await ensure_conversation_exists(user_id, thread_id)
 
         settings = resolve_model_settings(
             source=payload.model_source,
@@ -256,8 +270,13 @@ async def chat_stream(
             version="2.0",
         )
     except HTTPException:
+        release_activity()
+        raise
+    except asyncio.CancelledError:
+        release_activity()
         raise
     except Exception as exc:
+        release_activity()
         logging.getLogger(__name__).error(
             "流式聊天初始化失败：%s",
             type(exc).__name__,
@@ -267,11 +286,15 @@ async def chat_stream(
             detail="聊天服务暂时不可用。",
         ) from None
 
-    used_count = (
-        await consume_chat_quota(user_id)
-        if payload.model_source == "platform"
-        else None
-    )
+    try:
+        used_count = (
+            await consume_chat_quota(user_id)
+            if payload.model_source == "platform"
+            else None
+        )
+    except BaseException:
+        release_activity()
+        raise
     remaining_count = (
         max(0, DAILY_CHAT_LIMIT - used_count)
         if used_count is not None
@@ -295,6 +318,7 @@ async def chat_stream(
             "type": "session",
             "model_source": payload.model_source,
             "thread_id": signed_thread_id,
+            "conversation_id": thread_id,
             "used_count": used_count,
             "remaining_count": remaining_count,
         })
@@ -388,18 +412,25 @@ async def chat_stream(
                 ),
             })
         except Exception as exc:
+            error_code, error_message = public_chat_error(exc)
             logging.getLogger(__name__).error(
-                "流式聊天执行失败：%s",
+                "流式聊天执行失败：%s，code=%s",
                 type(exc).__name__,
+                error_code,
             )
 
             yield encode_event({
                 "type": "error",
+                "code": error_code,
                 "message": (
-                    "本轮处理未完成，请保留已有内容。"
-                    "额度可能已经扣减，请勿连续重复发送。"
+                    error_message + " 额度可能已经扣减，请勿连续重复发送。"
                 ),
             })
+        finally:
+            release_activity()
+
+    async def release_after_response():
+        release_activity()
 
     return StreamingResponse(
         generate(),
@@ -408,4 +439,5 @@ async def chat_stream(
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
         },
+        background=BackgroundTask(release_after_response),
     )

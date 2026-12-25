@@ -6,6 +6,7 @@ from app.domain.jobs import (
 from app.domain.job_eligibility import (
     assess_undergraduate_eligibility,
 )
+from app.domain.job_quality import job_title_quality
 
 
 class JobOpportunityService:
@@ -90,6 +91,7 @@ class JobOpportunityService:
 
             group["items"].append({
                 "title": job.title,
+                "title_quality": job_title_quality(job.title),
                 "category": job.category,
                 "city": job.city,
                 "location": job.location,
@@ -113,6 +115,7 @@ class JobOpportunityService:
             })
 
         for group in groups.values():
+            group["displayed_count"] = len(group["items"])
             group["truncated"] = (
                 len(group["items"]) < group["total"]
             )
@@ -121,6 +124,16 @@ class JobOpportunityService:
             "status": "success" if matched else "no_match",
             "filters": filters,
             "sample_count": len(matched),
+            "summary": {
+                "eligible_count": groups["eligible"]["total"],
+                "needs_review_count": groups["needs_review"]["total"],
+                "ineligible_count": groups["ineligible"]["total"],
+                "scope": "仅针对filters指定范围内的历史岗位样本",
+                "assessment": "学历与经验字段初筛，不评价学生个人职业适合度",
+                "career_ranking_performed": False,
+                "salary_ranking_performed": False,
+                "learning_cost_calculated": False,
+            },
             "groups": groups,
             "display_order": "保留数据文件原始顺序",
             "limit_per_group": limit_per_group,
@@ -131,6 +144,8 @@ class JobOpportunityService:
                 "尚未检查招聘原文中的补充或冲突条件。",
                 "展示顺序不代表岗位推荐排名。",
                 "薪资和公司规模仅展示，尚未参与筛选。",
+                "分组总量以total为准，items只是按原始顺序展示的部分记录。",
+                "字段初筛不符不能推导出学生不适合某个职业方向或所有职业。",
                 "本工具展示全部适用性分组；"
                 "课程对照的样本范围由eligibility_status条件决定。",
             ],

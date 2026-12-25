@@ -62,6 +62,10 @@ async function deleteConversationFromHistory(id, title) {
   const loginVersion = authVersion;
   const current = () => userId === currentUserId && loginVersion === authVersion;
 
+  // 使已有的列表响应失效，防止删除完成后旧列表重新覆盖页面。
+  historyVersion += 1;
+  historyBusy = false;
+  setBusy(true);
   conversationStatus.textContent = "正在删除历史对话……";
 
   try {
@@ -75,11 +79,20 @@ async function deleteConversationFromHistory(id, title) {
 
     if (!current()) return;
 
-    if (activeConversationId === id) resetConversation();
+    if (activeConversationId === id) {
+      resetConversation();
+      setBusy(true);
+    }
     await loadHistory(true);
     if (current()) chatStatus.textContent = "历史对话及续聊记录已删除。";
   } catch (error) {
     if (current()) conversationStatus.textContent = errorText(error);
+  } finally {
+    if (current()) {
+      setBusy(false);
+      refreshHistoryButton.disabled = false;
+      loadMoreButton.disabled = false;
+    }
   }
 }
 

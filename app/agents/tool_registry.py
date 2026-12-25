@@ -15,6 +15,7 @@ from app.tools.curricula import (
     list_supported_curricula,
 )
 from app.tools.research import search_research_paper
+from app.tools.careers import compare_career_directions
 
 
 @asynccontextmanager
@@ -31,6 +32,7 @@ async def open_tools(mode: str):
             query_undergraduate_jobs,
             list_supported_curricula,
             list_job_filters,
+            compare_career_directions,
         ]
         return
 

@@ -40,12 +40,37 @@ class SkillCoverageItem(BaseModel):
     ]
 
     supporting_course_count: int = Field(ge=0)
+    required_course_count: int = Field(ge=0)
+    elective_course_count: int = Field(ge=0)
+    unknown_nature_count: int = Field(ge=0)
+    coverage_basis: Literal[
+        "required_course", "elective_only", "nature_unconfirmed", "no_evidence_found"
+    ]
 
     job_evidence: list[Evidence] = Field(min_length=1)
     course_evidence: list[Evidence]
 
     @model_validator(mode="after")
     def check_course_evidence(self):
+        if self.supporting_course_count != (
+            self.required_course_count
+            + self.elective_course_count
+            + self.unknown_nature_count
+        ):
+            raise ValueError("必修、选修和属性未知的数量与课程总数不一致。")
+
+        expected_basis = (
+            "required_course" if self.required_course_count
+            else "nature_unconfirmed" if self.unknown_nature_count
+            else "elective_only" if self.elective_course_count
+            else "no_evidence_found"
+        )
+        if self.coverage_basis != expected_basis:
+            raise ValueError("课程覆盖依据与必选修计数不一致。")
+
+        if len(self.job_evidence) > self.job_count:
+            raise ValueError("岗位证据数量超过提及该技能的岗位数。")
+
         if self.supporting_course_count < len(
             self.course_evidence
         ):

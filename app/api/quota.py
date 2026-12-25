@@ -80,19 +80,19 @@ async def consume_chat_quota(user_id: str) -> int:
             detail="额度服务返回格式异常。",
         ) from exc
 
-    if used_count is None:
+    if used_count is None or used_count == []:
         raise HTTPException(
             status_code=429,
             detail="今日使用次数已达到上限，请明天再试。",
         )
 
-    if isinstance(used_count, list) and used_count:
+    if isinstance(used_count, list) and len(used_count) == 1:
         used_count = used_count[0]
 
-    try:
-        return int(used_count)
-    except (TypeError, ValueError) as exc:
+    if type(used_count) is not int or not 1 <= used_count <= DAILY_CHAT_LIMIT:
         raise HTTPException(
             status_code=503,
             detail="额度服务返回无效结果。",
-        ) from exc
+        )
+
+    return used_count

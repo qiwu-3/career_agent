@@ -131,6 +131,10 @@ byId("chat-form").addEventListener("submit", async (event) => {
 
           receivedSession = true;
           threadId = data.thread_id;
+          if (typeof data.conversation_id === "string") {
+            activeConversationId = data.conversation_id;
+            highlightConversation();
+          }
           chatStatus.textContent = usageText(data, source, false);
           break;
 

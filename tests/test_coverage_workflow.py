@@ -190,5 +190,38 @@ class CoverageWorkflowTests(unittest.TestCase):
             update["result"]["issues"]
         )
 
+    def test_invalid_eligibility_stops_before_reading(self):
+        result = self.workflow.run(
+            school="测试大学", title_keyword="大模型", eligibility_status="推荐"
+        )
+        self.assertEqual(result["status"], "invalid_input")
+        self.assertEqual(self.job_repository.read_count, 0)
+        self.assertEqual(self.course_repository.read_count, 0)
+
+    def test_inconsistent_course_nature_is_rejected(self):
+        result = self.service.analyze(title_keyword="大模型")
+        item = result["with_course_evidence"]["items"][0]
+        item["required_course_count"] = item["supporting_course_count"] + 1
+        update = self.workflow.check_result({"status": "success", "result": result})
+        self.assertEqual(update["status"], "invalid_result")
+
+    def test_inconsistent_coverage_basis_is_rejected(self):
+        result = self.service.analyze(title_keyword="大模型")
+        result["with_course_evidence"]["items"][0]["coverage_basis"] = "no_evidence_found"
+        update = self.workflow.check_result({"status": "success", "result": result})
+        self.assertEqual(update["status"], "invalid_result")
+
+    def test_course_code_survives_workflow_validation(self):
+        from dataclasses import replace
+
+        self.course_repository.records = [
+            replace(self.course_repository.records[0], course_code="PY1001")
+        ]
+        result = self.workflow.run(school="测试大学", title_keyword="大模型")
+        self.assertEqual(
+            result["with_course_evidence"]["items"][0]["course_evidence"][0]["course_code"],
+            "PY1001",
+        )
+
 if __name__ == "__main__":
     unittest.main()
