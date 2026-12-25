@@ -354,7 +354,7 @@ async def chat_stream(
                         "configurable": {
                             "thread_id": thread_id,
                         },
-                        "recursion_limit": 8,
+                        "recursion_limit": 30,
                     }
 
                     events = stream_agent_events(
