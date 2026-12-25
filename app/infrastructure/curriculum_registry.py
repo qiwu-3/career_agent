@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -102,13 +105,59 @@ for major in (
         ),
     )
 
+# 只登记明确的简称，不使用包含匹配或模糊猜测。
+MAJOR_ALIASES = {
+    "大数据": "数据科学与大数据技术",
+    "大数据技术": "数据科学与大数据技术",
+    "ai": "人工智能",
+    "机器人":"机器人工程",
+    "机电": "机械电子工程",
+    "机器": "机器人工程",
+    "AI": "人工智能",
+    "数科": "数据科学与大数据技术",
+    "数据": "数据科学与大数据技术",
+    "数据科学":"数据科学与大数据技术",
+}
+
+
+def normalize_major(value: str) -> str:
+    text = unicodedata.normalize("NFKC", value)
+    text = re.sub(r"\s+", "", text)
+
+    # “人工智能专业”“大数据专业”去除表述后缀。
+    if text.endswith("专业"):
+        text = text[:-2]
+
+    return MAJOR_ALIASES.get(text.casefold(), text)
+
+
+def normalize_plan_version(value: str) -> str:
+    text = unicodedata.normalize("NFKC", value)
+    text = re.sub(r"\s+", "", text)
+
+    match = re.fullmatch(
+        r"(20\d{2})(?:级|年入学)?",
+        text,
+    )
+
+    return match.group(1) if match else text
+
+
 def get_curriculum(
     major: str,
-    version: str = "2024",
+    version: str = "",
 ) -> CurriculumConfig:
-    """只查找明确登记的数据，不自动退回AI专业。"""
+    """规范明确简称和入学年级，只返回实际登记的培养方案。"""
+    normalized_major = normalize_major(major)
+    normalized_version = normalize_plan_version(version)
 
-    key = (major.strip(), version.strip())
+    if not normalized_major:
+        raise ValueError("请明确专业。")
+
+    if not normalized_version:
+        raise ValueError("请明确入学年级，不默认使用其他年级。")
+
+    key = (normalized_major, normalized_version)
 
     if key not in CURRICULA:
         available = "、".join(
