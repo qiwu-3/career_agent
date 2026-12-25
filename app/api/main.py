@@ -83,12 +83,14 @@ async def lifespan(app: FastAPI):
         app.state.checkpointer = checkpointer
         app.state.conversation_activity = ConversationActivity()
         app.state.platform_capacity = ChatCapacity(
+            name="platform",
             concurrency=1,
             max_waiting=3,
             wait_timeout=20,
         )
 
         app.state.byok_capacity = ChatCapacity(
+            name="byok",
             concurrency=2,
             max_waiting=4,
             wait_timeout=20,
