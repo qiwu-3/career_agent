@@ -17,7 +17,12 @@ GROUP_NAMES = (
 )
 
 
-def summarize_salary(jobs, *, assume_cny=False):
+def summarize_salary(
+    jobs,
+    *,
+    assume_cny=False,
+    assume_monthly=False,
+):
     """仅统计传入的同一组岗位，不自行混入其他初筛分组。"""
     lower_values = []
     upper_values = []
@@ -29,6 +34,7 @@ def summarize_salary(jobs, *, assume_cny=False):
         result = parse_monthly_salary(
             job.salary_text,
             assume_cny=assume_cny,
+            assume_monthly=assume_monthly,
         )
 
         if result.status != "parsed":
@@ -49,6 +55,8 @@ def summarize_salary(jobs, *, assume_cny=False):
                 "lower_yuan": result.lower_yuan,
                 "upper_yuan": result.upper_yuan,
                 "currency_basis": result.currency_basis,
+                "period_basis": result.period_basis,
+                "salary_months": result.salary_months,
                 "source": job.source,
                 "sheet": job.sheet,
                 "row": job.row,
@@ -92,6 +100,7 @@ class CareerComparisonService:
         city: str = "",
         categories: list[str] | None = None,
         assume_cny: bool = False,
+        assume_monthly: bool = False,
     ) -> dict:
         if categories is not None and (
             not isinstance(categories, list)
@@ -184,6 +193,7 @@ class CareerComparisonService:
                         "salary": summarize_salary(
                             grouped_jobs[name],
                             assume_cny=assume_cny,
+                            assume_monthly=assume_monthly,
                         ),
                     }
                     for name in GROUP_NAMES
@@ -201,9 +211,14 @@ class CareerComparisonService:
                 "categories": selected_categories,
             },
             "currency_assumption": (
-                "未标币种的明确月薪按人民币处理"
+                "未标币种的记录按当前数据集人民币口径处理"
                 if assume_cny
                 else "未标币种的记录不参与薪资统计"
+            ),
+            "period_assumption": (
+                "符合解析格式但未标周期的记录按当前数据集月薪口径处理"
+                if assume_monthly
+                else "未标周期的记录不参与月薪统计"
             ),
             "scoped_job_count": len(scoped_jobs),
             "categorized_job_count": sum(

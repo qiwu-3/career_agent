@@ -153,6 +153,35 @@ class CareerComparisonTests(unittest.TestCase):
             direction["groups"]["eligible"]["salary"]["lower_median_yuan"]
         )
 
+    def test_confirmed_monthly_policy_preserves_salary_months(self):
+        repository = MemoryRepository([
+            make_job(2, "10-15K·13薪"),
+            make_job(3, "200元/天"),
+        ])
+
+        result = CareerComparisonService(
+            repository
+        ).summarize_jobs(
+            assume_cny=True,
+            assume_monthly=True,
+        )
+
+        salary = result["directions"][0]["groups"]["eligible"]["salary"]
+
+        self.assertEqual(salary["valid_count"], 1)
+        self.assertEqual(salary["excluded_count"], 1)
+
+        # 13薪不改变月薪区间。
+        self.assertEqual(salary["lower_median_yuan"], 10000)
+        self.assertEqual(salary["upper_median_yuan"], 15000)
+        self.assertEqual(
+            salary["evidence"][0]["salary_months"],
+            13,
+        )
+        self.assertEqual(
+            salary["evidence"][0]["period_basis"],
+            "dataset_default",
+        )
 
 if __name__ == "__main__":
     unittest.main()

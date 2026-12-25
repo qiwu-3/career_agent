@@ -8,7 +8,11 @@ from app.application.curriculum_services import (
 )
 from app.infrastructure.course_repository import CourseDataError
 from app.infrastructure.job_repository import JobDataError
-
+from app.infrastructure.job_dataset import (
+    SALARY_ASSUME_CNY,
+    SALARY_ASSUME_MONTHLY,
+    SALARY_POLICY_NOTE,
+)
 
 def brief_direction(direction: dict) -> dict:
     """压缩展示内容，保留完整统计口径和必要来源。"""
@@ -146,7 +150,8 @@ def compare_career_directions(
         result = service.compare(
             city=city,
             categories=categories,
-            assume_cny=False,
+            assume_cny=SALARY_ASSUME_CNY,
+            assume_monthly=SALARY_ASSUME_MONTHLY,
         )
     except (JobDataError, CourseDataError) as exc:
         return {
@@ -169,6 +174,7 @@ def compare_career_directions(
 
     return {
         **result,
+        "salary_policy": SALARY_POLICY_NOTE,
         "answer_guidance": {
             "task": (
                 "直接回应用户的职业选择与偏好，"

@@ -102,6 +102,7 @@ class CareerCoverageService:
         city: str = "",
         categories: list[str] | None = None,
         assume_cny: bool = False,
+        assume_monthly: bool = False,
     ) -> dict:
         if not self.major or not self.version:
             return {
@@ -122,6 +123,7 @@ class CareerCoverageService:
             city=city,
             categories=categories,
             assume_cny=assume_cny,
+            assume_monthly=assume_monthly,
         )
 
         if result["status"] != "success":

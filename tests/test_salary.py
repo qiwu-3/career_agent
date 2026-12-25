@@ -61,7 +61,7 @@ class SalaryTests(unittest.TestCase):
             ("200元/天", "daily_salary"),
             ("50元/小时", "hourly_salary"),
             ("10-15K", "missing_monthly_unit"),
-            ("10-15K·13薪", "salary_structure_not_supported"),
+            ("10-15K·13薪", "missing_monthly_unit"),
             ("3000美元/月", "unsupported_currency"),
             ("3000港元/月", "unsupported_currency"),
             ("10K-15/月", "ambiguous_amount_unit"),
@@ -83,7 +83,39 @@ class SalaryTests(unittest.TestCase):
                 self.assertIsNone(result.lower_yuan)
                 self.assertIsNone(result.upper_yuan)
                 self.assertEqual(result.raw_text, text)
+    def test_dataset_monthly_format_and_salary_months(self):
+        cases = [
+            ("10-15K", 10000, 15000, None),
+            ("10-15K·13薪", 10000, 15000, 13),
+            ("15-30K·14薪", 15000, 30000, 14),
+        ]
 
+        for text, lower, upper, months in cases:
+            with self.subTest(text=text):
+                result = parse_monthly_salary(
+                    text,
+                    assume_cny=True,
+                    assume_monthly=True,
+                )
+
+                self.assertEqual(result.status, "parsed")
+                self.assertEqual(result.lower_yuan, lower)
+                self.assertEqual(result.upper_yuan, upper)
+                self.assertEqual(result.salary_months, months)
+                self.assertEqual(
+                    result.period_basis,
+                    "dataset_default",
+                )
+                self.assertEqual(result.raw_text, text)
+
+        # 明确的日薪和年薪始终排除，不受默认月薪影响。
+        for text in ("200元/天", "20-30万/年"):
+            result = parse_monthly_salary(
+                text,
+                assume_cny=True,
+                assume_monthly=True,
+            )
+            self.assertEqual(result.status, "excluded")
 
 if __name__ == "__main__":
     unittest.main()
