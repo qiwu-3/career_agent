@@ -1,11 +1,13 @@
 """按用户扣减每日聊天额度。"""
 
 import os
+import logging
+import re
 
 import httpx
 from fastapi import HTTPException
 DAILY_CHAT_LIMIT = 3
-
+logger = logging.getLogger(__name__)
 
 async def consume_chat_quota(user_id: str) -> int:
     """扣减一次额度，返回当天已使用次数。"""
@@ -40,6 +42,31 @@ async def consume_chat_quota(user_id: str) -> int:
         ) from exc
 
     if response.status_code not in (200, 201):
+        error_code = "unknown"
+
+        try:
+            result = response.json()
+            code = (
+                result.get("code")
+                if isinstance(result, dict)
+                else None
+            )
+
+            if (
+                isinstance(code, str)
+                and re.fullmatch(r"[A-Za-z0-9_]{1,32}", code)
+            ):
+                error_code = code
+
+        except ValueError:
+            pass
+
+        logger.error(
+            "额度服务调用失败：HTTP %s，code=%s",
+            response.status_code,
+            error_code,
+        )
+
         raise HTTPException(
             status_code=503,
             detail="额度服务调用失败。",
