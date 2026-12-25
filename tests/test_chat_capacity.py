@@ -5,6 +5,8 @@ from fastapi import HTTPException
 
 from app.api.chat_capacity import ChatCapacity
 
+from unittest.mock import AsyncMock
+
 
 class ChatCapacityTests(unittest.IsolatedAsyncioTestCase):
     async def test_queue_limit_and_release(self):
@@ -78,6 +80,48 @@ class ChatCapacityTests(unittest.IsolatedAsyncioTestCase):
 
         release_first()
         self.assertEqual(capacity._in_system, 0)
+
+    async def test_disconnected_waiter_leaves_queue(self):
+        capacity = ChatCapacity(
+            concurrency=1,
+            max_waiting=1,
+            wait_timeout=1,
+        )
+        release_first = await capacity.acquire()
+
+        try:
+            with self.assertRaises(HTTPException) as caught:
+                await capacity.acquire(
+                    is_disconnected=AsyncMock(return_value=True)
+                )
+
+            self.assertEqual(caught.exception.status_code, 499)
+            self.assertEqual(capacity._in_system, 1)
+        finally:
+            release_first()
+
+        self.assertEqual(capacity._in_system, 0)
+
+    async def test_disconnect_after_acquiring_releases_slot(self):
+        capacity = ChatCapacity(
+            concurrency=1,
+            max_waiting=1,
+            wait_timeout=1,
+        )
+
+        disconnected = AsyncMock(side_effect=[False, True])
+
+        with self.assertRaises(HTTPException) as caught:
+            await capacity.acquire(
+                is_disconnected=disconnected
+            )
+
+        self.assertEqual(caught.exception.status_code, 499)
+        self.assertEqual(capacity._in_system, 0)
+
+        # 如果上个请求没有释放名额，这次就无法正常获得。
+        release_next = await capacity.acquire()
+        release_next()
 
 
 if __name__ == "__main__":

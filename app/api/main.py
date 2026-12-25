@@ -282,7 +282,9 @@ async def chat_stream(
         )
         if payload.model_source == "platform":
             release_capacity = (
-                await request.app.state.platform_capacity.acquire()
+                await request.app.state.platform_capacity.acquire(
+                    is_disconnected=request.is_disconnected,
+                )
             )
     except HTTPException:
         release_resources()
@@ -302,6 +304,12 @@ async def chat_stream(
         ) from None
 
     try:
+        if await request.is_disconnected():
+            raise HTTPException(
+                status_code=499,
+                detail="客户端已断开，取消处理。",
+            )
+
         used_count = (
             await consume_chat_quota(user_id)
             if payload.model_source == "platform"

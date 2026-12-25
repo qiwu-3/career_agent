@@ -18,9 +18,8 @@ class ChatCapacity:
         self._wait_timeout = wait_timeout
         self._in_system = 0
 
-    async def acquire(self):
-        """获得处理名额，并返回可重复调用的释放函数。"""
-        # 判断和递增之间没有await，同一事件循环内不会交叉执行。
+    async def acquire(self, *, is_disconnected=None):
+        """等待处理名额，支持超时和客户端断开检测。"""
         if self._in_system >= self._max_requests:
             raise HTTPException(
                 status_code=503,
@@ -29,20 +28,57 @@ class ChatCapacity:
             )
 
         self._in_system += 1
+        acquired = False
+
+        def cleanup():
+            nonlocal acquired
+            self._in_system -= 1
+
+            if acquired:
+                acquired = False
+                self._slots.release()
 
         try:
             async with asyncio.timeout(self._wait_timeout):
-                await self._slots.acquire()
+                while not acquired:
+                    if (
+                        is_disconnected is not None
+                        and await is_disconnected()
+                    ):
+                        raise HTTPException(
+                            status_code=499,
+                            detail="客户端已断开，取消等待。",
+                        )
+
+                    try:
+                        # 定期醒来检查连接，不无限阻塞。
+                        async with asyncio.timeout(0.25):
+                            await self._slots.acquire()
+                    except TimeoutError:
+                        continue
+
+                    acquired = True
+
+                # 获得名额时，再确认用户没有离开。
+                if (
+                    is_disconnected is not None
+                    and await is_disconnected()
+                ):
+                    raise HTTPException(
+                        status_code=499,
+                        detail="客户端已断开，取消处理。",
+                    )
+
         except TimeoutError:
-            self._in_system -= 1
+            cleanup()
             raise HTTPException(
                 status_code=503,
                 detail="排队等待超时，请稍后再试，本次未扣提问次数。",
                 headers={"Retry-After": "5"},
             ) from None
+
         except BaseException:
-            # 包括请求任务取消，避免占用人数泄漏。
-            self._in_system -= 1
+            cleanup()
             raise
 
         released = False
@@ -54,7 +90,6 @@ class ChatCapacity:
                 return
 
             released = True
-            self._in_system -= 1
-            self._slots.release()
+            cleanup()
 
         return release
