@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage
 
 from app.infrastructure.tool_result import inspect_tool_result
 
+from app.infrastructure.model_errors import ModelOutputLimitError
 
 TOOL_LABELS = {
     "query_job_requirements": "查询岗位技能",
@@ -94,6 +95,12 @@ async def stream_agent_events(agent, message: str, config: dict):
             and is_main_model
         ):
             output = data.get("output")
+            finish_reason = (
+                getattr(output, "response_metadata", {}) or {}
+            ).get("finish_reason")
+
+            if finish_reason in {"length", "max_tokens"}:
+                raise ModelOutputLimitError()
 
             if getattr(output, "tool_calls", None):
                 yield {"type": "answer_reset"}
@@ -146,6 +153,13 @@ async def stream_agent_events(agent, message: str, config: dict):
                         isinstance(last_message, AIMessage)
                         and not last_message.tool_calls
                     ):
+                        finish_reason = last_message.response_metadata.get(
+                            "finish_reason"
+                        )
+
+                        if finish_reason in {"length", "max_tokens"}:
+                            raise ModelOutputLimitError()
+
                         final_answer = extract_visible_text(
                             last_message.content
                         )

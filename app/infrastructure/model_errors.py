@@ -1,9 +1,16 @@
 import openai
-
+class ModelOutputLimitError(RuntimeError):
+    """模型达到输出长度上限，本轮没有完整结束。"""
 
 def public_chat_error(exc: Exception) -> tuple[str, str]:
     """网页仅展示固定诊断文案，不转发可能含密钥或正文的原始异常。"""
     from langgraph.errors import GraphRecursionError
+    if isinstance(exc, ModelOutputLimitError):
+        return (
+            "output_limit",
+            "本轮输出达到长度上限，回答尚未完成。"
+            "请缩小范围或拆分问题。",
+        )    
 
     if isinstance(exc, GraphRecursionError):
         return "step_limit", "本轮分析达到步骤上限。请缩小比较范围或开始新对话。"
