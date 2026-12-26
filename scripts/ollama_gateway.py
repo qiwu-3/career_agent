@@ -37,9 +37,9 @@ async def lifespan(app: FastAPI):
     app.state.gateway_token = token
     app.state.model_name = model
 
-    # 与本机 Ollama 的两路并行配置对应。
-    app.state.model_slot = asyncio.Semaphore(2)
-    
+    # 与本机 Ollama 的五路并行配置对应。
+    app.state.model_slot = asyncio.Semaphore(5)
+
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(110.0, connect=5.0),
         trust_env=False,

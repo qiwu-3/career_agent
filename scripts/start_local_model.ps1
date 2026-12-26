@@ -3,9 +3,11 @@ $ErrorActionPreference = "Stop"
 $projectDir = Split-Path -Parent $PSScriptRoot
 $pythonPath = Join-Path $projectDir ".venv\Scripts\python.exe"
 $runtimeDir = Join-Path $projectDir "runtime"
-$env:OLLAMA_NUM_PARALLEL = "2"
+$env:OLLAMA_NUM_PARALLEL = "5"
 $env:OLLAMA_MAX_LOADED_MODELS = "1"
 $env:OLLAMA_CONTEXT_LENGTH = "8192"
+$env:OLLAMA_FLASH_ATTENTION = "1"
+$env:OLLAMA_KV_CACHE_TYPE = "q8_0"
 
 $ngrokPath = "C:\Program Files\WindowsApps\ngrok.ngrok_3.39.11.0_x64__1g87z0zv29zzc\ngrok.exe"
 
