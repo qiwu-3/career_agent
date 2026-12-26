@@ -8,6 +8,7 @@ TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 PROMPT_REGISTRY = {
     ("career_assistant", "1.0"): "career_assistant_v1.txt",
     ("career_assistant", "2.0"): "career_assistant_v2.txt",
+    ("career_assistant", "3.0"): "career_assistant_v3.txt",
 }
 
 

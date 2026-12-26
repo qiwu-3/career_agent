@@ -305,7 +305,7 @@ async def chat_stream(
         model = create_chat_model(settings)
         prompt = load_prompt(
             name="career_assistant",
-            version="2.0",
+            version="3.0",
         )
 
     except HTTPException:
