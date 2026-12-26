@@ -2,7 +2,7 @@ import unittest
 from contextlib import ExitStack, asynccontextmanager
 from unittest.mock import ANY, AsyncMock, patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 from langgraph.checkpoint.memory import InMemorySaver
@@ -14,9 +14,9 @@ from app.api.main import app
 TEST_USER_ID = "00000000-0000-4000-8000-000000000001"
 
 
-async def fake_user_id():
+async def fake_user_id(request: Request):
+    request.state.user_id = TEST_USER_ID
     return TEST_USER_ID
-
 
 @asynccontextmanager
 async def fake_checkpointer():

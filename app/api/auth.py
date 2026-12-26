@@ -80,4 +80,5 @@ async def get_current_user_id(
             detail="登录服务未返回有效用户身份。",
         )
 
+    request.state.user_id = user_id
     return user_id

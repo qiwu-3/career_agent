@@ -260,8 +260,27 @@ async def delete_user_conversation(
 
     return {"deleted": True}
 
+def chat_user_key(request: Request) -> str:
+    user_id = getattr(request.state, "user_id", None)
+
+    if not isinstance(user_id, str) or not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="请先登录。",
+        )
+
+    return f"user:{user_id}"
+
+
 @app.post("/chat/stream")
-@limiter.shared_limit("3/minute", scope="chat")
+@limiter.limit(
+    "30/minute",
+    key_func=get_remote_address,
+)
+@limiter.limit(
+    "3/minute",
+    key_func=chat_user_key,
+)
 async def chat_stream(
     request: Request,
     payload: ChatRequest,
