@@ -58,6 +58,7 @@ from app.api.model_options import (
 from app.api.chat_capacity import ChatCapacity
 from app.api.admission import ApiAdmissionMiddleware
 from app.infrastructure.supabase_http import create_supabase_client
+from app.api.chat_observation import observe_chat_stream
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -550,7 +551,10 @@ async def chat_stream(
         release_resources()
 
     return ManagedStreamingResponse(
-        generate(),
+        observe_chat_stream(
+            generate(),
+            model_source=payload.model_source,
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
